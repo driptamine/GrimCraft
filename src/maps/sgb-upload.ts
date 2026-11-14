@@ -185,6 +185,11 @@ async function loadSgbBuffer(buffer: ArrayBuffer, label = 'map', mapPath = ''): 
     } else {
       decalModule.buildSgbDecals(root, mapData, (x, z) => parser.sampleHeight(x, z));
     }
+    // Temporary map-specific visibility override; keep the authored decal
+    // and its asset so it can be restored from the decals panel.
+    if ((mapPath || label).split('/').pop()?.toLowerCase() === '4p_into_the_breach.sgb') {
+      decalModule.setDecalGroupVisible('art/decals/z_all/small_round_hole', false);
+    }
     _sgbNumTilesX = parser.numTilesX;
     _sgbNumTilesZ = parser.numTilesZ;
     _sgbCellSize = parser.cellSize;

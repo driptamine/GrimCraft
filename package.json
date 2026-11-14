@@ -9,6 +9,7 @@
     "sync-assets": "node scripts/sync-runtime-assets.mjs",
     "models:r2:sync": "bash scripts/upload-models-r2.sh",
     "assets:r2:sync": "bash scripts/upload-assets-r2.sh",
+    "maps:r2:sync": "bash scripts/upload-maps-r2.sh",
     "preview": "vite preview",
     "test": "NODE_OPTIONS=--max-old-space-size=4096 node --import ./tests/register-hooks.mjs --test tests/*.test.js",
     "test:ts": "NODE_OPTIONS=--max-old-space-size=4096 node --import tsx --test tests/*.test.ts",

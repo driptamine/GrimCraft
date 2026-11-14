@@ -79,6 +79,15 @@ Upload the UI assets the same way (`assets/` holds ~1100 files):
 npm run assets:r2:sync
 ```
 
+Upload the maps tree under the bucket's `maps/` prefix:
+
+```bash
+R2_BUCKET_NAME=grimcraft-r2 npm run maps:r2:sync
+```
+
+Use `npm run maps:r2:sync -- --dryrun` to preview changes. Hidden files are
+excluded; existing remote files are kept unless `--delete` is passed explicitly.
+
 ### B. Fully self-contained build
 
 ```bash
@@ -254,7 +263,7 @@ Replace every placeholder before deploying. Do not commit real tokens.
 | Netlify Site ID | `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx` | GitHub Action targeting the Netlify site | GitHub secret `NETLIFY_SITE_ID` |
 | Netlify personal access token | `nfp_...` | Authenticating the GitHub Action to Netlify | GitHub secret `NETLIFY_AUTH_TOKEN` |
 | Model endpoint URL | `https://example.r2.cloudflarestorage.com` | Production external model base | `R2_ENDPOINT_URL` build secret/variable |
-| Model bucket name | `litloop-cloudflare-bucket` | Upload target for `models:r2:sync` | `R2_BUCKET_NAME` local env / CI secret |
+| Bucket name | `grimcraft-r2` | Upload target for models, UI assets and maps | `R2_BUCKET_NAME` local env / CI secret |
 | R2 account ID | `abc123...` | S3 API upload endpoint | `R2_ACCOUNT_ID` local env / CI secret |
 | R2 API access key | `...` | Authenticating model uploads | `R2_ACCESS_KEY_ID` local env / CI secret |
 | R2 API secret key | `...` | Authenticating model uploads | `R2_SECRET_ACCESS_KEY` local env / CI secret |

@@ -12,6 +12,9 @@ for (const expected of [
   { map: '8p_oasis_of_sharr', decals: 913, entities: 569, types: 15, counts: [[30, 495], [58, 200], [102, 18], [143, 44], [144, 267]], origin: -513, size: 513, missing: [] },
   { map: '8p_burial_grounds', decals: 1180, entities: 1204, types: 17, counts: [[33, 239], [37, 660], [50, 10], [55, 96], [82, 19]], origin: -513, size: 513, missing: [] },
   { map: '4p_doom_spiral', decals: 424, entities: 375, types: 15, counts: [[31, 104], [72, 9], [75, 3]], origin: -257, size: 257, missing: [] },
+  { map: '6p_paynes_retribution', decals: 557, entities: 406, types: 19, counts: [[58, 982], [62, 1], [80, 1], [125, 5], [128, 15], [174, 3], [178, 9], [203, 8]], origin: -513, size: 513, missing: [] },
+  { map: '4p_into_the_breach', decals: 310, entities: 170, types: 13, counts: [[10, 164], [53, 10], [68, 78], [92, 4]], origin: -257, size: 257, missing: [] },
+  { map: '4p_ariel_highlands', decals: 1313, entities: 1091, types: 18, counts: [[56, 580], [94, 16], [97, 428]], origin: -513, size: 513, missing: [] },
 ]) {
 const folder = fileURLToPath(new URL(`../maps/${expected.map}/`, import.meta.url));
 const bytes = fs.readFileSync(folder + `${expected.map}.sgb`);

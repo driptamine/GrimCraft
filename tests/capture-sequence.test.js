@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import * as THREE from 'three';
+import fs from 'node:fs';
 
 register('./node-esm-hooks.mjs', import.meta.url);
 globalThis.window = {};
@@ -143,6 +144,56 @@ function runCapture({ volleys = false } = {}) {
 function countEntries(entries, name) {
   return entries.filter((n) => n === name).length;
 }
+
+it('captures every Into the Breach point and relic on the actual raised SGB terrain', async () => {
+  const { createSgbParser } = await import('../src/maps/sgb-parser.js');
+  const { applySgbRootTransform } = await import('../src/maps/sgb-mirror.js');
+  const parser = createSgbParser();
+  parser.parse(fs.readFileSync(new URL('../maps/4p_into_the_breach/4p_into_the_breach.sgb', import.meta.url)));
+  const terrain = parser.createThreeMap();
+  terrain.position.y = -new THREE.Box3().setFromObject(terrain).min.y - 6;
+  applySgbRootTransform(terrain, 90, true);
+  const map = JSON.parse(fs.readFileSync(new URL('../maps/4p_into_the_breach/4p_into_the_breach.json', import.meta.url), 'utf8'));
+  const previous = { __sgbTerrainRoot: window.__sgbTerrainRoot, __sgbSampleHeight: window.__sgbSampleHeight, __sgbPassGrid: window.__sgbPassGrid };
+  window.__sgbTerrainRoot = terrain;
+  window.__sgbSampleHeight = (x, z) => parser.sampleHeight(x, z);
+  window.__sgbPassGrid = null;
+  try {
+    for (const point of map.strategicPoints) {
+      const { world, spId, squadId, soldiers } = setupCapture();
+      const strategicPoint = world.get(spId, 'strategicPoint');
+      strategicPoint.kind = point.kind;
+      strategicPoint.position.set(point.x, 0, point.z);
+      world.get(spId, 'mesh').root.position.copy(strategicPoint.position);
+      const squad = world.get(squadId, 'squad');
+      squad.position.set(point.x + 8, 0, point.z);
+      squad.moveOrder.copy(strategicPoint.position);
+      const alive = soldiers.filter(Boolean);
+      for (const [index, soldierId] of alive.entries()) {
+        world.get(soldierId, 'mesh').root.position.set(point.x + (index === 0 ? 3 : 10), 4, point.z);
+      }
+      for (let tick = 0; tick < 2400 && strategicPoint.owner == null; tick++) {
+        for (const soldierId of alive) {
+          const root = world.get(soldierId, 'mesh').root;
+          if (root._pendingEnd != null && --root._pendingEnd <= 0) {
+            root._pendingEnd = null;
+            root._currentAnim = null;
+          }
+        }
+        systems.systemSquad(world, DT);
+        systems.systemStrategicPoint(world, DT);
+      }
+      const planter = world.get(alive[0], 'soldier');
+      const planterRoot = world.get(alive[0], 'mesh').root;
+      assert.ok(planter.captureStage >= 2, 'the planter has seated the banner rod');
+      assert.ok(planterRoot.position.y > 3.5, 'the planter stands on the actual elevated terrain');
+      assert.equal(strategicPoint.owner, 'blue', `${point.kind} at ${point.x},${point.z}: capture must not depend on rendered Y`);
+      assert.equal(strategicPoint.captureProgress, 1);
+    }
+  } finally {
+    Object.assign(window, previous);
+  }
+});
 
 describe('capture sequence integration', () => {
   it('plants once and keeps the planter capturing until the point is owned', () => {

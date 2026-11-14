@@ -583,12 +583,15 @@ export function systemSquad(world: any, deltaTime: number) {
         if (!strategicPoint) {
           continue;
         }
-        const distance = squadComponent.position.distanceTo(strategicPoint.position);
+        const distance = Math.hypot(squadComponent.position.x - strategicPoint.position.x, squadComponent.position.z - strategicPoint.position.z);
         const squadInside = distance < strategicPoint.captureRadius;
         let soldierInside = false;
         for (const soldierId of aliveSols) {
           const soldierMesh = world.get(soldierId, 'mesh');
-          if (soldierMesh && soldierMesh.root.position.distanceTo(strategicPoint.position) < strategicPoint.captureRadius) {
+          // Point logic lives on Y=0; soldier meshes follow the SGB relief.
+          // Capture is a ground footprint, so rendered elevation must not
+          // put a planter standing beside the post outside its radius.
+          if (soldierMesh && Math.hypot(soldierMesh.root.position.x - strategicPoint.position.x, soldierMesh.root.position.z - strategicPoint.position.z) < strategicPoint.captureRadius) {
             soldierInside = true;
             break;
           }
@@ -620,7 +623,7 @@ export function systemSquad(world: any, deltaTime: number) {
           _strategicPointUpdateOwner(world, spId, strategicPoint, squadComponent.faction);
           if (strategicPoint.owner === squadComponent.team
             && squadComponent.moveOrder != null
-            && squadComponent.moveOrder.distanceTo(strategicPoint.position) < strategicPoint.captureRadius) {
+            && Math.hypot(squadComponent.moveOrder.x - strategicPoint.position.x, squadComponent.moveOrder.z - strategicPoint.position.z) < strategicPoint.captureRadius) {
             squadComponent.moveOrder = null;
           }
         }

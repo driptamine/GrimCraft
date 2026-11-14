@@ -24,7 +24,7 @@ export function systemStrategicPoint(world: any, deltaTime: number) {
     if (squad.captureOrderSpId != null) {
       const orderedPoint = world.get(squad.captureOrderSpId, 'strategicPoint');
       if (orderedPoint) {
-        const distance = squad.position.distanceTo(orderedPoint.position);
+        const distance = Math.hypot(squad.position.x - orderedPoint.position.x, squad.position.z - orderedPoint.position.z);
         const prev = planterDistances.get(squad.captureOrderSpId);
         if (prev == null || distance < prev) {
           planterDistances.set(squad.captureOrderSpId, distance);

@@ -50,23 +50,24 @@ function drawMinimap(canvasEl: HTMLCanvasElement | null): void {
     }
     const x = wx(sp.position.x);
     const y = wy(sp.position.z);
-    const color = sp.owner === PLAYER ? '#4af' : (sp.owner === 'red' ? '#f44' : 'rgba(255,255,255,0.3)');
+    const color = sp.owner == null ? 'rgba(255,255,255,0.3)' : (sp.owner === PLAYER ? '#44aaff' : '#ff4444');
     ctx.strokeStyle = color;
     ctx.lineWidth = 1.5;
     ctx.strokeRect(x - 4, y - 4, 8, 8);
-    if (sp.owner === PLAYER || sp.owner === 'red') {
+    if (sp.owner != null) {
       ctx.fillStyle = `${color}44`;
       ctx.fillRect(x - 4, y - 4, 8, 8);
     }
   });
 
   world.query('building').concat(world.query('structure')).forEach((id: number) => {
+    const building = world.get(id, 'building') || world.get(id, 'structure');
     const mc = world.get(id, 'mesh');
     if (!mc?.root) {
       return;
     }
     const { position } = mc.root;
-    ctx.fillStyle = 'rgba(80,200,255,0.55)';
+    ctx.fillStyle = building?.team === PLAYER ? 'rgba(80,200,255,0.55)' : '#f55';
     ctx.fillRect(wx(position.x) - 2, wy(position.z) - 2, 5, 5);
   });
 
@@ -84,12 +85,13 @@ function drawMinimap(canvasEl: HTMLCanvasElement | null): void {
   });
 
   world.query('builder').forEach((id: number) => {
+    const builder = world.get(id, 'builder');
     const bmc = world.get(id, 'mesh');
     if (!bmc?.root) {
       return;
     }
     const { position } = bmc.root;
-    ctx.fillStyle = '#fc4';
+    ctx.fillStyle = builder?.team === PLAYER ? '#fc4' : '#f55';
     ctx.fillRect(wx(position.x) - 2, wy(position.z) - 2, 4, 4);
   });
 
@@ -98,7 +100,7 @@ function drawMinimap(canvasEl: HTMLCanvasElement | null): void {
     if (!apc || !apc.position) {
       return;
     }
-    ctx.fillStyle = '#8f8';
+    ctx.fillStyle = apc.team === PLAYER ? '#8f8' : '#f55';
     ctx.fillRect(wx(apc.position.x) - 2, wy(apc.position.z) - 2, 5, 5);
   });
 
