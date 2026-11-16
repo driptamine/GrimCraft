@@ -33,6 +33,7 @@ let _showConnectOverlay: ((screen: string) => void) | null = null;
 let _hideConnectOverlay: (() => void) | null = null;
 let _showSkirmishPanel: (() => void) | null = null;
 let _hideSkirmishPanel: (() => void) | null = null;
+let _openingScreen: string | null = null;
 
 function _menuElement(): HTMLElement | null {
   return document.getElementById('grimcraft-main-menu');
@@ -57,9 +58,11 @@ export function hideMainMenu(): void {
   if (menu) {
     menu.style.display = 'none';
   }
+  // Never trap the player behind the skeleton when leaving the menu.
+  dismissMenuSkeleton();
 }
 
-function _onItemClick(item: { id: string; label: string }, btn?: HTMLButtonElement): void {
+function _onItemClick(item: { id: string; label: string }): void {
   if (item.id === 'balance') { window.location.assign('/balance');return; }
   const screen = screenFor(item.id);
   if (item.id === 'credits') {
@@ -74,24 +77,23 @@ function _onItemClick(item: { id: string; label: string }, btn?: HTMLButtonEleme
     renderStub(item.label);
     return;
   }
-  // The menu stays visible until the target panel is ready: hiding it while
-  // the multiplayer chunk still loads looks like a reload into a blank page.
-  const loading = (label: string): void => {
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = label;
-    }
-  };
+  // One click opens the panel: the menu stays put until the panel is ready,
+  // then swaps at once. Extra clicks while the chunk loads are ignored.
   if (screen === 'skirmish') {
     if (_showSkirmishPanel) {
       hideMainMenu();
       _showSkirmishPanel();
       return;
     }
-    loading('LOADING…');
-    void _ensureMultiplayer().then(() => { hideMainMenu(); _showSkirmishPanel?.(); }).catch((err) => {
+    if (_openingScreen) return;
+    _openingScreen = screen;
+    void _ensureMultiplayer().then(() => {
+      _openingScreen = null;
+      hideMainMenu();
+      _showSkirmishPanel?.();
+    }).catch((err) => {
+      _openingScreen = null;
       console.error('[menu] skirmish chunk failed to load', err);
-      if (btn) { btn.disabled = false; btn.textContent = item.label; }
     });
     return;
   }
@@ -100,10 +102,15 @@ function _onItemClick(item: { id: string; label: string }, btn?: HTMLButtonEleme
     _showConnectOverlay(screen);
     return;
   }
-  loading('LOADING…');
-  void _ensureMultiplayer().then(() => { hideMainMenu(); _showConnectOverlay?.(screen); }).catch((err) => {
+  if (_openingScreen) return;
+  _openingScreen = screen;
+  void _ensureMultiplayer().then(() => {
+    _openingScreen = null;
+    hideMainMenu();
+    _showConnectOverlay?.(screen);
+  }).catch((err) => {
+    _openingScreen = null;
     console.error('[menu] multiplayer chunk failed to load', err);
-    if (btn) { btn.disabled = false; btn.textContent = item.label; }
   });
 }
 
@@ -112,13 +119,21 @@ function _onItemClick(item: { id: string; label: string }, btn?: HTMLButtonEleme
 let _multiplayerReady: Promise<void> | null = null;
 function _ensureMultiplayer(): Promise<void> {
   if (!_multiplayerReady) {
-    _multiplayerReady = import('../net/multiplayer.js').then((multiplayer) => {
+    const pending = import('../net/multiplayer.js').then((multiplayer) => {
       _showConnectOverlay = multiplayer.showConnectOverlay;
       _hideConnectOverlay = multiplayer.hideConnectOverlay;
       _showSkirmishPanel = multiplayer.showSkirmishPanel;
       _hideSkirmishPanel = multiplayer.hideSkirmishPanel;
       multiplayer._injectConnectUI();
       _hideConnectOverlay();
+    });
+    _multiplayerReady = pending;
+    // Never cache a failure: a hiccup must not brick skirmish/multiplayer
+    // for the session — the next click retries the import from scratch.
+    void pending.catch(() => {
+      if (_multiplayerReady === pending) {
+        _multiplayerReady = null;
+      }
     });
   }
   return _multiplayerReady;
@@ -135,7 +150,7 @@ function renderMenuList(): void {
     btn.type = 'button';
     btn.className = 'main-menu-btn';
     btn.textContent = item.label;
-    btn.addEventListener('click', () => _onItemClick(item, btn));
+    btn.addEventListener('click', () => _onItemClick(item));
     list.appendChild(btn);
   }
   // Model source toggle: GLB files from models/ vs built-in procedural
@@ -158,10 +173,18 @@ function renderMenuList(): void {
   qualityBtn.type = 'button';
   qualityBtn.className = 'main-menu-btn';
   qualityBtn.textContent = 'QUALITY: …';
+  qualityBtn.classList.add('main-menu-btn--value-loading');
+  qualityBtn.setAttribute('aria-busy', 'true');
   import('../core/scene.js').then((sceneModule) => {
     qualityBtn.textContent = `QUALITY: ${String(sceneModule.qualityTier()).toUpperCase()}`;
   }).catch(() => {
     qualityBtn.textContent = 'QUALITY: HIGH';
+  }).finally(() => {
+    qualityBtn.classList.remove('main-menu-btn--value-loading');
+    qualityBtn.removeAttribute('aria-busy');
+    // The skeleton stays until the quality value (the readiness signal)
+    // lands or falls back — only then is boot truly visible.
+    dismissMenuSkeleton();
   });
   qualityBtn.addEventListener('click', () => {
     import('../core/scene.js').then((sceneModule) => {
@@ -198,7 +221,7 @@ function renderSettings(): void {
   lightButton.addEventListener('click', () => { setLightingMode(lightingMode() === 'classic' ? 'definitive' : 'classic');paintLight(); });
   list.appendChild(lightButton);
   const shadowButton = document.createElement('button');
-  shadowButton.type = 'button';shadowButton.className = 'main-menu-btn';shadowButton.id = 'lighting-shadows';
+  shadowButton.type = 'button';shadowButton.className = 'main-menu-btn main-menu-btn--value-loading';shadowButton.id = 'lighting-shadows';shadowButton.setAttribute('aria-busy', 'true');
   void import('../core/scene.js').then(({ qualityTier }) => {
     const paintShadows = () => {
       const enabled = shadowsEnabled(qualityTier());
@@ -207,6 +230,12 @@ function renderSettings(): void {
     };
     paintShadows();
     shadowButton.addEventListener('click', () => { setShadowsEnabled(!shadowsEnabled(qualityTier()));paintShadows(); });
+    shadowButton.classList.remove('main-menu-btn--value-loading');
+    shadowButton.removeAttribute('aria-busy');
+  }).catch(() => {
+    shadowButton.textContent = 'ТЕНИ: ВЫКЛ.';
+    shadowButton.classList.remove('main-menu-btn--value-loading');
+    shadowButton.removeAttribute('aria-busy');
   });
   list.appendChild(shadowButton);
   const auraButton=document.createElement('button');auraButton.type='button';auraButton.className='main-menu-btn';auraButton.id='necron-aura-mode';
@@ -285,6 +314,10 @@ function renderStub(label: string): void {
   list.appendChild(back);
 }
 
+function dismissMenuSkeleton(): void {
+  document.getElementById('main-menu-skeleton')?.remove();
+}
+
 export async function injectMainMenu(): Promise<void> {
   // Wire the heavy panels behind the menu; the shell below renders now.
   void _ensureMultiplayer();
@@ -316,6 +349,9 @@ export async function injectMainMenu(): Promise<void> {
     '.main-menu-btn:hover { background:rgba(80,200,255,0.18); }',
     '.main-menu-stub-title { font-size:14px; letter-spacing:.2em; color:#ffc850; text-align:center; margin-top:4px; }',
     '.main-menu-stub-note { font-size:9px; letter-spacing:.2em; color:rgba(255,255,255,0.5); text-align:center; margin-bottom:6px; }',
+    '.main-menu-btn.main-menu-btn--value-loading { animation:mm-skel-pulse 1.2s ease-in-out infinite; }',
+    '@keyframes mm-skel-pulse { 0%,100% { opacity:.45; } 50% { opacity:1; } }',
+    '@media (prefers-reduced-motion: reduce) { .main-menu-btn.main-menu-btn--value-loading { animation:none; } }',
   ].join(' ');
   document.head.appendChild(style);
   document.body.appendChild(overlay);

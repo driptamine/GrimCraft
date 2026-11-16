@@ -3,14 +3,9 @@ import * as THREE from 'three';
 import { scene, canvas, pickAt } from '../core/scene.js';
 import { mkPlane, mkLines, mkGroup, disposeObj, loadTexture } from '../render/three-helpers.js';
 import type { MaybeMesh } from '../render/three-helpers.js';
-import { decalBaseSize, decalFlatRotation, drapeDecalLocalZ, resolveDecalUrl, decalLayer } from './decal-size.js';
-import { r2DecalAssets } from './map-source.js';
+import { decalBaseSize, decalFlatRotation, drapeDecalLocalZ, decalLayer } from './decal-size.js';
+import { mapDirFromKey, decalUrlForRef, decalFallbackUrlForRef } from './map-source.js';
 import type { SgbDecal, SgbMapData } from './sgb-parser.js';
-
-const DECAL_GLOB: Record<string, string> = import.meta.glob('/maps/**/decals/**/*.{png,jpg,jpeg,webp,tga,dds}', {
-  as: 'url',
-  eager: true,
-});
 
 interface DecalGroupEntry {
   path: string;
@@ -317,26 +312,47 @@ function setSgbDecalStatus(msg: string, className = ''): void {
   element.className = 'terrain-status' + (className ? ' ' + className : '');
 }
 
-function fileUrlForDecalPath(path: string, extraAssets?: Record<string, string>): string | null {
-  const mapKey = (typeof window !== 'undefined' && (window as unknown as { _currentMapKey?: unknown })._currentMapKey) || '';
-  return resolveDecalUrl(path, mapKey, extraAssets ? { ...DECAL_GLOB, ...extraAssets } : DECAL_GLOB);
+// Decal files live flat (decals/<base>.png, the extracted maps) or in the
+// original subfolders (decals/<biome>/<base>.png, alvarus). The primary URL
+// is the flat one the prefetcher warms; the subfolder form is the fallback.
+function currentMapDir(): string {
+  return mapDirFromKey((typeof window !== 'undefined' && (window as unknown as { _currentMapKey?: unknown })._currentMapKey) || '');
 }
 
-function _createDecalMaterial(url: string, idx: number): THREE.Material {
+function fileUrlForDecalPath(path: string): string | null {
+  return decalUrlForRef(currentMapDir(), path);
+}
+
+function fileUrlForDecalFallback(path: string, primary: string | null): string | null {
+  return decalFallbackUrlForRef(currentMapDir(), path, primary);
+}
+
+function _createDecalMaterial(url: string, idx: number, fallbackUrl: string | null = null): THREE.Material {
   const mat = new THREE.MeshBasicMaterial();
   // Do not tint the texture — unlit white base; transparent alpha-blend just
   // like the old ALPHABLEND path so semi-transparent PNG pixels survive.
   mat.color = new THREE.Color(1, 1, 1);
   mat.side = THREE.DoubleSide;
-  let texture = _decalTextureCache.get(url);
-  if (!texture) {
-    texture = loadTexture(url, {
+  const loadWithFallback = (primary: string): THREE.Texture => {
+    const cached = _decalTextureCache.get(primary);
+    if (cached) return cached;
+    const texture = loadTexture(primary, {
       onError: (msg) => {
-        console.warn('[decal] texture failed', url, msg);
+        // Other packs keep the same decal under its biome subfolder.
+        if (fallbackUrl && fallbackUrl !== primary && !mat.userData.fallbackTried) {
+          mat.userData.fallbackTried = true;
+          const retry = loadWithFallback(fallbackUrl);
+          mat.map = retry;
+          mat.needsUpdate = true;
+          return;
+        }
+        console.warn('[decal] texture failed', primary, msg);
       },
     });
-    _decalTextureCache.set(url, texture);
-  }
+    _decalTextureCache.set(primary, texture);
+    return texture;
+  };
+  const texture = loadWithFallback(url);
   // Layering like chaos_taint_02 — alpha-blend over the PNG alpha channel,
   // otherwise alpha-test eats 60% of semi-transparent pixels and the decals
   // look washed out / shifted.
@@ -529,7 +545,7 @@ export function buildSgbDecals(root: THREE.Group | null, mapData: SgbMapData | n
     const url = fileUrlForDecalPath(path) as string;
     let material = materialByPath.get(url);
     if (!material) {
-      material = _createDecalMaterial(url, i);
+      material = _createDecalMaterial(url, i, fileUrlForDecalFallback(path, url));
       materialByPath.set(url, material);
     }
     // Per-decal SGB size respected; chaos keeps the legacy flat size.
@@ -595,13 +611,13 @@ export function buildSgbDecalsFromLayout(
 ): void {
   clearSgbDecals();
   const entries = layout?.decals || [];
-  const mapKey = (typeof window !== 'undefined' && (window as unknown as { _currentMapKey?: unknown })._currentMapKey) || '';
-  const assets = r2DecalAssets(mapKey, entries);
   const decals = entries.map((d) => {
     const path = d.ref || '';
+    const url = fileUrlForDecalPath(path) as string;
     return {
       path,
-      url: fileUrlForDecalPath(path, assets) as string,
+      url,
+      fallbackUrl: fileUrlForDecalFallback(path, url),
       x: d.x,
       z: d.z,
       sizeRaw: d.size_raw,
@@ -624,7 +640,7 @@ export function buildSgbDecalsFromLayout(
   decals.forEach((decal, i) => {
     let material = materialByUrl.get(decal.url);
     if (!material) {
-      material = _createDecalMaterial(decal.url, i);
+      material = _createDecalMaterial(decal.url, i, decal.fallbackUrl ?? null);
       materialByUrl.set(decal.url, material);
     }
     const side = 16;

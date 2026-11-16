@@ -1173,9 +1173,11 @@ export function createLaserBulletEntity(world: any, ownerPos: any, ownerTeam: an
     return null;
   }
   const ownerPosition = ownerPos.clone();
-  if (!exactOrigin) ownerPosition.y = 2.3;
+  // Feet sit on the terrain (SGB heightmaps put them far from y=0), so the
+  // chest offsets stack on top instead of replacing the height outright.
+  if (!exactOrigin) ownerPosition.y += 2.3;
   const targetPosition = targetMesh.position.clone();
-  targetPosition.y = 1;
+  targetPosition.y += 1;
   const dx = targetPosition.x - ownerPosition.x;
   const dy = targetPosition.y - ownerPosition.y;
   const dz = targetPosition.z - ownerPosition.z;
@@ -1184,12 +1186,13 @@ export function createLaserBulletEntity(world: any, ownerPos: any, ownerTeam: an
   const hellgun = world.get(ownerId, 'soldier')?.weapon === 'hellgun';
   const mesh = hellgun ? makeHellgunLaserMesh(8, 'z') : mkBox('laser', 0.02, 0.02, 8.0);
   mesh.position.copy(ownerPosition);
-  mesh.rotation.y = Math.atan2(dx, dz);
   if (exactOrigin) {
     // Anchor the back of the streak at the muzzle, with no geometry behind it.
     if (!hellgun) mesh.geometry.translate(0, 0, 4);
-    mesh.lookAt(targetPosition);
   }
+  // Pitch as well as yaw: on hilly maps a yaw-only streak flies flat while
+  // the bolt itself climbs or dives, so it visibly sinks into the terrain.
+  mesh.lookAt(targetPosition);
   if (!hellgun) {
     const laserMaterial = new THREE.MeshBasicMaterial();
     laserMaterial.color = new THREE.Color(1, 0, 0);
@@ -1219,10 +1222,12 @@ export function createBeamEntity(world: any, ownerPos: any, ownerTeam: any, owne
   }
   const startPos = ownerPos.clone();
   // Squad fire passes feet positions (legacy chest height); FPS passes an
-  // exact muzzle point that must survive untouched.
-  if (!exactY) startPos.y = 1.05;
+  // exact muzzle point that must survive untouched. Either way the offsets
+  // stack on the unit's terrain height: SGB maps seat feet far from y=0 and
+  // absolute heights bury the whole beam underground.
+  if (!exactY) startPos.y += 1.05;
   const endPos = targetMesh.position.clone();
-  endPos.y = 1.0;
+  endPos.y += 1.0;
   const dx = endPos.x - startPos.x;
   const dy = endPos.y - startPos.y;
   const dz = endPos.z - startPos.z;

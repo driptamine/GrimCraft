@@ -8,13 +8,14 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 
 describe('skirmish entry', () => {
-  it('routes Skirmish clicks to a dedicated skirmish panel, not the multiplayer overlay', () => {
+  it('routes Skirmish clicks straight to the map list, not the multiplayer overlay', () => {
     const menu = read('src/ui/main-menu.ts');
     const onClick = menu.slice(
       menu.indexOf('function _onItemClick'),
       menu.indexOf('function renderMenuList'),
     );
-    assert.ok(onClick.includes('_showSkirmishPanel'), 'skirmish opens its own panel');
+    assert.ok(onClick.includes('_showSkirmishPanel'), 'skirmish opens the map list panel');
+    assert.ok(!onClick.includes('_openSkirmishSlotsDefault'), 'no slots detour on the way to the map list');
     assert.match(
       onClick,
       /if \(screen === 'skirmish'\) \{[\s\S]*?_showSkirmishPanel\(\)[\s\S]*?return;/,

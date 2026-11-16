@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mapDirFromKey, mapFileUrl } from './map-source.js';
+import { mapDirFromKey, mapFileUrl, fetchMapJson } from './map-source.js';
 
 export interface SgbLayout {
   map: string;
@@ -15,12 +15,7 @@ export interface SgbLayout {
 export async function loadSgbLayout(mapPath: string): Promise<SgbLayout | null> {
   const dir = mapDirFromKey(mapPath);
   if (!dir) return null;
-  const response = await fetch(mapFileUrl(dir, 'layout.json'));
-  if (!response.ok) {
-    if (response.status === 404) return null;
-    throw new Error(`Map layout: HTTP ${response.status}`);
-  }
-  return response.json();
+  return fetchMapJson(mapFileUrl(dir, 'layout.json'));
 }
 
 export async function applySgbDetailTextures(root: THREE.Group, layout: SgbLayout, mapPath: string): Promise<void> {

@@ -171,13 +171,22 @@ export function applySkirmishSnapshot(world: any, snapshot: any, playerId: numbe
     }
     updateHUD();
 }
+// The sim snapshot carries no per-soldier weapon and labels every infantry
+// volley "Bullet": resolve the authored unit profile locally so replicas
+// render real lasgun/hellgun/gauss tracers instead of a generic cylinder.
+export function replicaWeapon(soldier: any, squad: any): string | undefined {
+    if (soldier?.weapon) return soldier.weapon;
+    if (!squad) return undefined;
+    return E.findUnitConfig(squad.faction, soldier?.unitType || squad?.unitType)?.weapon ?? undefined;
+}
 // Cosmetic tracers use authoritative shot events; they never run damage systems.
 function replicaShot(world: any, soldierId: number, soldier: any, mesh: any): void {
     const target = world.get(soldier.targetId, 'mesh')?.root;
     if (!target) return;
     const squad = world.get(soldier.squadId, 'squad');
     const projectileType = String(soldier.projectileType || squad?.projectileType || '').toLowerCase();
-    const gaussWeapon = soldier.weapon === 'gauss_flayer' || (!soldier.weapon && squad?.faction === 'necrons');
+    const weapon = replicaWeapon(soldier, squad);
+    const gaussWeapon = weapon === 'gauss_flayer' || (!soldier.projectileType && squad?.faction === 'necrons');
     const usesLightning = projectileType === 'lightning' || (!soldier.projectileType && gaussWeapon);
     const from = E.getSoldierMuzzlePos(world, soldierId);
     if (!usesLightning) from.y = Math.max(from.y, mesh.root.position.y + 1.05);
@@ -192,8 +201,8 @@ function replicaShot(world: any, soldierId: number, soldier: any, mesh: any): vo
         world.add(shotId, 'mesh', { root: lightning.root, lightning });
         return;
     }
-    const root = soldier.weapon === 'hellgun' ? makeHellgunLaserMesh(length)
-        : soldier.weapon === 'lasgun' ? makeLasgunLaserMesh(length)
+    const root = weapon === 'hellgun' ? makeHellgunLaserMesh(length)
+        : weapon === 'lasgun' ? makeLasgunLaserMesh(length)
         : new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, length, 6), new THREE.MeshBasicMaterial({ color: 0xffbc70, transparent: true, opacity: .85 }));
     root.position.copy(from).add(to).multiplyScalar(.5);
     root.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());

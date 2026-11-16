@@ -9,7 +9,6 @@ import {
   listRemoteMaps,
   resetMapManifestForTests,
   collectMapFileUrls,
-  r2DecalAssets,
   prefetchMapFiles,
 } from '../src/maps/map-source.js';
 
@@ -52,6 +51,21 @@ describe('map source urls', () => {
 });
 
 describe('remote map manifest', () => {
+  it('treats spa-fallback html as a missing file, not a json error', async () => {
+    const { fetchMapJson } = await import('../src/maps/map-source.js');
+    const realFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = (async () => new Response('<!DOCTYPE html><html></html>', { status: 200, headers: { 'content-type': 'text/html' } }));
+      assert.equal(await fetchMapJson('/maps/6p_alvarus/layout.json'), null);
+      globalThis.fetch = (async () => new Response('{"rows":[],"grid":{}}', { status: 200, headers: { 'content-type': 'application/json' } }));
+      assert.deepEqual(await fetchMapJson('/maps/x/x_path.json'), { rows: [], grid: {} });
+      globalThis.fetch = (async () => { throw new Error('offline'); });
+      assert.equal(await fetchMapJson('/maps/x/x.json'), null);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
   it('resolves entries to local files when no base is set', async () => {
     resetMapManifestForTests();
     let fetched = '';
@@ -101,12 +115,18 @@ describe('map file collection', () => {
     assert.deepEqual([...new Set(urls)], urls, 'no duplicates');
   });
 
-  it('builds R2 decal records keyed like the vite glob', () => {
-    const assets = r2DecalAssets('/maps/2p_blood_river/2p_blood_river.sgb', layout.decals);
-    assert.equal(assets['/maps/2p_blood_river/decals/z_all/crater_02b.png'], '/maps/2p_blood_river/decals/crater_02b.png');
-    assert.equal(assets['/maps/2p_blood_river/decals/crater_02b.png'], '/maps/2p_blood_river/decals/crater_02b.png');
-    assert.deepEqual(r2DecalAssets('arena', layout.decals), {});
-    assert.deepEqual(r2DecalAssets('/maps/a/a.sgb', null), {});
+  it('resolves flat decal urls first, subfolders as fallback', async () => {
+    const { decalUrlForRef, decalFallbackUrlForRef } = await import('../src/maps/map-source.js');
+    const dir = '6p_alvarus';
+    const primary = decalUrlForRef(dir, 'art/decals/z_all/crater_02');
+    assert.equal(primary, '/maps/6p_alvarus/decals/crater_02.png');
+    assert.equal(
+      decalFallbackUrlForRef(dir, 'art/decals/z_all/crater_02', primary),
+      '/maps/6p_alvarus/decals/z_all/crater_02.png',
+    );
+    assert.equal(decalFallbackUrlForRef(dir, 'crater_02', primary), null);
+    assert.equal(decalUrlForRef('', 'art/decals/z_all/crater_02'), null);
+    assert.equal(decalFallbackUrlForRef('', 'art/decals/z_all/crater_02', primary), null);
   });
 
   it('prefetches the map files in the background and skips arena', async () => {

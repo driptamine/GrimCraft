@@ -37,6 +37,28 @@ export function fetchMapFile(url: string): Promise<Response> {
   return fetch(url, mapFetchInit());
 }
 
+// JSON with a content-type guard: dev servers and CDNs answer unknown map
+// files with the index.html fallback (HTTP 200), which must not reach
+// response.json() as a syntax error.
+export async function fetchMapJson(url: string): Promise<any | null> {
+  let response: Response;
+  try {
+    response = await fetchMapFile(url);
+  } catch {
+    return null;
+  }
+  if (!response.ok) return null;
+  const contentType = response.headers ? response.headers.get('content-type') || '' : '';
+  if (contentType && !/json/i.test(contentType)) return null;
+  try {
+    const text = await response.text();
+    if (/^\s*</.test(text)) return null;
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
 let _manifest: RemoteMapEntry[] | null | undefined;
 let _manifestUrl: string | null = null;
 
@@ -109,6 +131,24 @@ export function collectMapFileUrls(
 // Background warm-up: fetch every runtime file of the clicked map through
 // the service worker cache while the player browses, so START BATTLE finds
 // them locally. Fire-and-forget; failures just mean a regular load later.
+// Decal files live flat (decals/<base>.png, the extracted maps) or in the
+// original subfolders (decals/<biome>/<base>.png, alvarus). The primary URL
+// is the flat one the prefetcher warms; the subfolder form is the fallback.
+export function decalUrlForRef(mapDir: string, ref: string): string | null {
+  if (!mapDir) return null;
+  const base = String(ref || '').replace(/\.(tga|dds|png|jpe?g|webp)$/i, '').split('/').pop();
+  if (!base) return null;
+  return mapFileUrl(mapDir, `decals/${base}.png`);
+}
+
+export function decalFallbackUrlForRef(mapDir: string, ref: string, primary: string | null): string | null {
+  if (!mapDir) return null;
+  const rel = String(ref || '').replace(/^art\/decals\//, '').replace(/\.(tga|dds|png|jpe?g|webp)$/i, '');
+  if (!rel || !rel.includes('/')) return null;
+  const sub = mapFileUrl(mapDir, `decals/${rel}.png`);
+  return sub === primary ? null : sub;
+}
+
 export function prefetchMapFiles(card: { path?: string | null } | null | undefined): void {
   const dir = mapDirFromKey(card?.path);
   if (!dir) return;
@@ -127,22 +167,3 @@ export function prefetchMapFiles(card: { path?: string | null } | null | undefin
   })();
 }
 
-// R2-side twin of the DECAL_GLOB record: same `/maps/<dir>/decals/...` keys
-// so resolveDecalUrl works unchanged, values pointing at the bucket.
-export function r2DecalAssets(
-  mapKey: unknown,
-  decals: Array<{ ref?: string }> | null | undefined,
-): Record<string, string> {
-  const dir = mapDirFromKey(mapKey);
-  const assets: Record<string, string> = {};
-  if (!dir || !decals) return assets;
-  for (const decal of decals) {
-    const rel = String(decal?.ref || '').replace(/^art\/decals\//, '').replace(/\.(tga|dds|png|jpe?g|webp)$/i, '');
-    if (!rel) continue;
-    const filename = rel.split('/').pop()!;
-    for (const name of new Set([rel, filename])) {
-      assets[`/maps/${dir}/decals/${name}.png`] = mapFileUrl(dir, `decals/${filename}.png`);
-    }
-  }
-  return assets;
-}

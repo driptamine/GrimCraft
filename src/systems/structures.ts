@@ -27,6 +27,7 @@ import {
 } from '../core/scene.js';
 import { childMeshes } from '../render/three-helpers.js';
 import { _snapMeshToTerrain, _snapTerrainBegin } from './terrain.js';
+import { structureFootprint } from '../core/structure-footprint.js';
 import { hasAnimatedConstruction } from '../render/construction-animation.js';
 import { hasActiveConstructionWorker } from './construction.js';
 import { worldFootprint } from '../core/structure-footprint.js';
@@ -95,7 +96,7 @@ export function systemBuilding(world: any, deltaTime: number) {
         if (!window._multiplayerMode) {
           const type = buildingComponent.queue[0].type;
           buildingComponent.queue.shift();
-          const spawnPt = new THREE.Vector3(buildingComponent.position.x - 6, 0, buildingComponent.position.z);
+          const spawnPt = productionSpawnPoint(buildingComponent);
           if (type === 'squad') {
             const defaultSquad = findUnitConfig(resolveFactionKey(buildingComponent.faction, playerFaction), null);
             const squadId = inheritEntityControl(world, id, createSquadEntity(world, buildingComponent.team, spawnPt.x, spawnPt.z, defaultSquad?.size ?? 5, null, buildingComponent.faction));
@@ -436,4 +437,29 @@ export function systemStructureCollision(world: any, deltaTime: number) {
     v.position.x = nx;
     v.position.z = nz;
   }
+}
+
+// Eight exit gates around a production structure (E, NE, N, NW, W, SW, S,
+// SE): the rally direction snaps to the nearest one so fresh units walk out
+// toward the rally point instead of piling up on one fixed side.
+const SPAWN_GATES: ReadonlyArray<readonly [number, number]> = [
+  [1, 0], [Math.SQRT1_2, Math.SQRT1_2], [0, 1], [-Math.SQRT1_2, Math.SQRT1_2],
+  [-1, 0], [-Math.SQRT1_2, -Math.SQRT1_2], [0, -1], [Math.SQRT1_2, -Math.SQRT1_2],
+];
+
+export function spawnGateOffset(dx: number, dz: number): readonly [number, number] {
+  if (!dx && !dz) return [-1, 0];
+  const index = ((Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) % 8) + 8) % 8;
+  return SPAWN_GATES[index];
+}
+
+export function productionSpawnPoint(buildingComponent: any): THREE.Vector3 {
+  const bounds = structureFootprint({ type: buildingComponent.type, faction: buildingComponent.faction });
+  const radius = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ, 4) / 2 + 3;
+  const rally = buildingComponent.rallyPoint;
+  if (!rally) {
+    return new THREE.Vector3(buildingComponent.position.x - 6, 0, buildingComponent.position.z);
+  }
+  const [gx, gz] = spawnGateOffset(rally.x - buildingComponent.position.x, rally.z - buildingComponent.position.z);
+  return new THREE.Vector3(buildingComponent.position.x + gx * radius, 0, buildingComponent.position.z + gz * radius);
 }

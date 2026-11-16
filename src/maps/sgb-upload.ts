@@ -5,7 +5,7 @@ import { scene, camera, addCameraChangeObserver, PLAYER } from '../core/scene.js
 import { disposeObj, childMeshes } from '../render/three-helpers.js';
 import { applySgbRootTransform } from './sgb-mirror.js';
 import { factionBasePosition } from './map-layout.js';
-import { fetchMapFile } from './map-source.js';
+import { fetchMapFile, fetchMapJson } from './map-source.js';
 import type { SgbMapData } from './sgb-parser.js';
 
 declare global {
@@ -47,11 +47,7 @@ async function loadPassGridForMap(mapPath: string): Promise<void> {
   window.__sgbPassGrid = null;
   const url = String(mapPath || '').replace(/\.sgb$/i, '') + '_path.json';
   try {
-    const res = await fetchMapFile(url);
-    if (!res.ok) {
-      return;
-    }
-    const doc = await res.json();
+    const doc = await fetchMapJson(url);
     if (token !== _passGridToken) {
       return;
     }
@@ -60,15 +56,10 @@ async function loadPassGridForMap(mapPath: string): Promise<void> {
     }
     // Hand paint lives in the sidecar edits file so path.json keeps
     // matching the SGB bytes exactly; missing file means no overrides.
-    try {
-      const eres = await fetchMapFile(String(mapPath || '').replace(/\.sgb$/i, '') + '_path_edits.json');
-      if (eres.ok) {
-        const edoc = await eres.json();
-        const { applyPathEdits } = await import('../../pathfinding/astar-integrated.js');
-        applyPathEdits(doc, edoc && edoc.edits);
-      }
-    } catch (_) {
-      // No overrides: SGB-derived paint stands as is.
+    const edoc = await fetchMapJson(String(mapPath || '').replace(/\.sgb$/i, '') + '_path_edits.json');
+    if (edoc) {
+      const { applyPathEdits } = await import('../../pathfinding/astar-integrated.js');
+      applyPathEdits(doc, edoc && edoc.edits);
     }
     if (token === _passGridToken) window.__sgbPassGrid = doc;
   } catch (_) {

@@ -1,16 +1,4 @@
-import { mapFileUrl } from '../maps/map-source.js';
-
-// NOTE: call import.meta.glob unconditionally — vite replaces these calls
-// statically at build time, while `typeof import.meta.glob` is undefined at
-// runtime (browser and node alike), so it can't be used as a guard.
-let MAP_GLOB: Record<string, string> = {};
-let MAP_PREVIEW_GLOB: Record<string, string> = {};
-try {
-  MAP_GLOB = import.meta.glob('/maps/**/*.sgb', { as: 'url', eager: true });
-  MAP_PREVIEW_GLOB = import.meta.glob(['/maps/**/*_preview.png', '/maps/**/*_icon_custom.png', '/maps/**/*_icon.png'], { as: 'url', eager: true });
-} catch (_) {
-  // Plain node (tests): no vite transform, keep the empty maps.
-}
+import { mapFileUrl, fetchMapJson } from '../maps/map-source.js';
 
 let _selectedPath: string | null = null;
 
@@ -45,12 +33,12 @@ export function playersFor(path: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
-export function previewFor(path: string, previews: Record<string, string> = MAP_PREVIEW_GLOB): string | null {
+export function previewFor(path: string, previews: Record<string, string> = {}): string | null {
   const base = String(path).replace(/\.sgb$/i, '');
   return previews[base + '_icon_custom.png'] || previews[base + '_icon.png'] || previews[base + '_preview.png'] || null;
 }
 
-export function listBuiltinMaps(glob: Record<string, string> = MAP_GLOB, previews: Record<string, string> = MAP_PREVIEW_GLOB): MapEntry[] {
+export function listBuiltinMaps(glob: Record<string, string> = {}, previews: Record<string, string> = {}): MapEntry[] {
   return Object.entries(glob)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([path, url]) => ({
@@ -142,16 +130,27 @@ export function buildMapsMenu(): void {
   if (!list) {
     return;
   }
-  const entries = listBuiltinMaps();
-  _entries = entries;
   list.innerHTML = '';
-  if (!entries.length) {
-    const empty = document.createElement('div');
-    empty.className = 'maps-empty';
-    empty.textContent = 'NO .SGB MAPS IN maps/';
-    list.appendChild(empty);
-    return;
-  }
+  const loading = document.createElement('div');
+  loading.className = 'maps-empty';
+  loading.textContent = 'LOADING MAPS…';
+  list.appendChild(loading);
+  void listMaps().then((entries) => {
+    if (!list.isConnected) return;
+    _entries = entries;
+    list.innerHTML = '';
+    if (!entries.length) {
+      const empty = document.createElement('div');
+      empty.className = 'maps-empty';
+      empty.textContent = 'NO MAPS (check maps/manifest.json)';
+      list.appendChild(empty);
+      return;
+    }
+    renderMapsMenuEntries(list, entries);
+  });
+}
+
+function renderMapsMenuEntries(list: HTMLElement, entries: MapEntry[]): void {
   entries.forEach((entry) => {
     const { path, url } = entry;
     const btn = document.createElement('button');
@@ -216,11 +215,10 @@ async function applyMapDecalAutoPair(path: string, _url: string): Promise<void> 
   // mirroring the ground-sheet attachment for x/z/size/angle.
   try {
     const layoutPath = String(path).replace(/\.sgb$/i, '') + '_layout_upd.json';
-    const res = await fetch(layoutPath);
-    if (!res.ok) {
+    const layout = await fetchMapJson(layoutPath);
+    if (!layout) {
       return;
     }
-    const layout = await res.json();
     const [{ buildSgbDecalsFromLayout }, sgbModule] = await Promise.all([
       import('../maps/sgb-decals.js'),
       import('../maps/sgb-upload.js'),

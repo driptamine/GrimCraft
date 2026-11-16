@@ -26,16 +26,31 @@ describe('startup main menu', () => {
     const src = fs.readFileSync(path.join(root, 'src/ui/main-menu.ts'), 'utf8');
     const inject = src.slice(src.indexOf('export async function injectMainMenu'));
     assert.ok(!/await import\(/.test(inject), 'inject renders without awaiting imports');
-    assert.ok(src.includes("void _ensureMultiplayer().then(() => { hideMainMenu(); _showSkirmishPanel?.(); })"), 'skirmish click waits for the chunk when handlers are missing');
-    assert.ok(src.includes("void _ensureMultiplayer().then(() => { hideMainMenu(); _showConnectOverlay?.(screen); })"), 'multi-player click waits for the chunk when handlers are missing');
+    assert.ok(src.includes('_showSkirmishPanel?.();'), 'skirmish click opens the map list when the chunk arrives');
+    assert.ok(!src.includes('_openSkirmishSlotsDefault'), 'no slots detour on the skirmish path');
+    assert.ok(src.includes('_showConnectOverlay?.(screen);'), 'multi-player click waits for the chunk when handlers are missing');
   });
 
-  it('menu stays visible with a loading state until the panel is ready', () => {
+  it('clicks never show a loading state and extra clicks are ignored while loading', () => {
     const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
     const src = fs.readFileSync(path.join(root, 'src/ui/main-menu.ts'), 'utf8');
     const click = src.slice(src.indexOf('function _onItemClick'));
-    assert.ok(click.includes("loading('LOADING…')"), 'click shows a loading state while the chunk loads');
+    assert.ok(!click.includes('LOADING'), 'no loading indicator anywhere on the click path');
+    assert.ok(!click.includes('.disabled = true'), 'buttons never lock up mid-load');
+    assert.ok(click.includes('if (_openingScreen) return;'), 'repeat clicks wait for the same load');
     assert.ok(!/^  hideMainMenu\(\);$/m.test(click), 'menu hides only when the panel is ready, never blank');
+  });
+
+  it('shows a static skeleton until the quality value lands', () => {
+    const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    assert.ok(html.includes('id="main-menu-skeleton"'), 'skeleton paints before any JS');
+    assert.ok(html.includes('prefers-reduced-motion'), 'skeleton respects reduced motion');
+    assert.ok(/z-index:\s*1000[1-9]/.test(html), 'skeleton sits above the menu until boot is visible');
+    const src = fs.readFileSync(path.join(root, 'src/ui/main-menu.ts'), 'utf8');
+    assert.ok(src.includes('dismissMenuSkeleton'), 'skeleton dismissal is centralized');
+    assert.ok(src.includes('main-menu-btn--value-loading'), 'async button values shimmer while loading');
+    assert.ok(src.includes("removeAttribute('aria-busy')"), 'shimmer clears when the value lands');
   });
 
   it('entry paints the menu before the heavy graph', () => {

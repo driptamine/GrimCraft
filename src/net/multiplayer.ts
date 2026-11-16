@@ -25,7 +25,7 @@ import { disposeMeshComponent, _initSystems, spawnParticles } from '../core/syst
 import { bootGame, resetGame } from '../core/game.js';
 import { issueRightClick, pickMesh, raycastGround } from '../core/input.js';
 import { disposeObj } from '../render/three-helpers.js';
-import { listBuiltinMaps, listMaps, selectMap, previewState, entryLabel, skirmishMapCards, defaultSkirmishMap, type MapCard } from '../ui/maps-menu.js';
+import { listMaps, selectMap, previewState, entryLabel, skirmishMapCards, defaultSkirmishMap, type MapCard } from '../ui/maps-menu.js';
 import { prefetchMapFiles } from '../maps/map-source.js';
 import { mountMultiplayerLobby } from './multiplayer-lobby-ui.js';
 import { resetR2Progress, subscribeR2Progress, probeR2Cache } from './r2-progress.js';
@@ -1009,7 +1009,22 @@ function _buildMapGrid(gridId = 'webTransport-map-grid', detailId = 'webTranspor
   // manifest over R2 in production (dist/ carries no maps/).
   void listMaps().then((entries) => {
     if (!grid.isConnected) return;
+    grid.innerHTML = '';
+    if (!entries.length) {
+      const none = document.createElement('div');
+      none.className = 'webTransport-map-detail-empty';
+      none.textContent = 'NO MAPS (maps/manifest.json UNREACHABLE)';
+      grid.appendChild(none);
+      return;
+    }
     _buildMapGridEntries(grid, detail, skirmishMapCards(entries));
+  }).catch(() => {
+    if (!grid.isConnected) return;
+    grid.innerHTML = '';
+    const failed = document.createElement('div');
+    failed.className = 'webTransport-map-detail-empty';
+    failed.textContent = 'MAP LIST FAILED TO LOAD';
+    grid.appendChild(failed);
   });
 }
 
