@@ -4,8 +4,9 @@
   "description": "Real-time strategy game built with Three.js / ECS",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "NODE_OPTIONS=--max-old-space-size=4096 vite build",
+    "dev": "npm run ai:compile && vite",
+    "build": "npm run ai:compile && NODE_OPTIONS=--max-old-space-size=4096 vite build",
+    "ai:compile": "node --import tsx scripts/compile-ai.mjs",
     "sync-assets": "node scripts/sync-runtime-assets.mjs",
     "models:r2:sync": "bash scripts/upload-models-r2.sh",
     "assets:r2:sync": "bash scripts/upload-assets-r2.sh",

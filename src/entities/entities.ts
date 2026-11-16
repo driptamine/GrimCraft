@@ -630,8 +630,29 @@ export function updateBuildingConstructionVisual(world: any, id: any, comp: any,
 }
 
 /** Linked posts use the existing strategic-point selection, income and upgrades. */
+export const LISTENING_POST_TYPES = ['listening_post', 'tau_listening_post', 'tau_listening_post_sp'];
+// Addon nodes revealed per post tier: LP1 is the bare post, LP2 mounts the
+// addon_1 turret set, LP3 the addon_2 turret (sandbags stay from LP1).
+const LP_TIER_ADDONS: Array<{ names: string[]; tier: number }> = [
+  { names: ['addon_1_turret', 'addon_1_turret_barrels'], tier: 2 },
+  { names: ['addon_2_turret', 'addon_2_turret_shadow'], tier: 3 },
+];
+export function applyListeningPostTier(world: any, buildingId: number): void {
+  const comp = world.get(buildingId, 'building');
+  const mesh = world.get(buildingId, 'mesh');
+  if (!comp || !mesh?.root || comp.strategicPointId == null) return;
+  const point = world.get(comp.strategicPointId, 'strategicPoint');
+  if (!point) return;
+  const tier = point.lpTier || 0;
+  for (const group of LP_TIER_ADDONS) {
+    for (const name of group.names) {
+      const node = mesh.root.getObjectByName?.(name);
+      if (node) node.visible = tier >= group.tier;
+    }
+  }
+}
 export function syncListeningPostConstruction(world: any, id: number, comp: any): void {
-  if (comp.type !== 'listening_post' || comp.strategicPointId == null) return;
+  if (!LISTENING_POST_TYPES.includes(comp.type) || comp.strategicPointId == null) return;
   const point = world.get(comp.strategicPointId, 'strategicPoint');
   if (!point) return;
   point.listeningPostEntityId = id;
@@ -640,17 +661,18 @@ export function syncListeningPostConstruction(world: any, id: number, comp: any)
   point.hasListeningPost = true;
   point.lpTier = Math.max(1, point.lpTier || 0);
   point.faction = comp.faction;
+  applyListeningPostTier(world, id);
   mesh.root.traverse((node: THREE.Object3D) => {
     delete node.userData.buildingEntityId;
     node.userData.listeningPostEntityId = comp.strategicPointId;
   });
 }
 
-export function createListeningPostConstruction(world: any, pointId: number, team: string, faction: string): number | null {
+export function createListeningPostConstruction(world: any, pointId: number, team: string, faction: string, buildingType = 'listening_post'): number | null {
   const point = world.get(pointId, 'strategicPoint');
   if (!point || point.owner !== team || point.hasListeningPost) return null;
   if (point.listeningPostEntityId != null && world.has(point.listeningPostEntityId, 'building')) return point.listeningPostEntityId;
-  const id = createBuildingEntity(world, 'listening_post', point.position, team, faction);
+  const id = createBuildingEntity(world, buildingType, point.position, team, faction);
   const comp = world.get(id, 'building');
   comp.strategicPointId = pointId;
   comp.pendingWorker = true;
@@ -725,7 +747,11 @@ export function createBuildingEntity(world: any, type: any, position: any, team:
     rallyPoint: new THREE.Vector3(position.x, 0, position.z + 10),
     constructing: true,
     constructProgress: 0,
-    constructTime: isHeadquarters ? (startsComplete ? 0 : 15) : (type === 'barracks' || type === 'infantry_command' || type === 'mechanized' ? 8 : 5),
+    constructTime: isHeadquarters
+      ? (startsComplete ? 0 : 15)
+      : (typeof (structureConfig as any)?.time === 'number'
+        ? (structureConfig as any).time
+        : (type === 'barracks' || type === 'infantry_command' || type === 'mechanized' ? 8 : 5)),
     ...(!startsComplete && hasAnimatedConstruction({ type, faction: factionKey })
       ? { deliveryProgress: 0, deliveryTime: CONSTRUCTION_DELIVERY_TIME } : {}),
   });
@@ -814,6 +840,7 @@ export function createStructureEntity(world: any, type: any, position: any, fact
     }
   });
   const constructBar = makeConstructBar(4);
+  const factionStructureTime = (FACTIONS[factionKey]?.structures?.find((s) => s.type === type) as any)?.time;
   world.add(id, 'structure', {
     type,
     team,
@@ -830,7 +857,11 @@ export function createStructureEntity(world: any, type: any, position: any, fact
     selected: false,
     constructing: true,
     constructProgress: 0,
-    constructTime: type === 'tower' || type === 'towerBase' ? 7 : type === 'gunTurret' ? 6 : 5,
+    // Faction structures carry Dawn of War wiki build times in their config;
+    // generic towers keep the legacy defaults.
+    constructTime: typeof factionStructureTime === 'number'
+      ? factionStructureTime
+      : (type === 'tower' || type === 'towerBase' ? 7 : type === 'gunTurret' ? 6 : 5),
     ...(hasAnimatedConstruction({ type, faction: factionKey })
       ? { deliveryProgress: 0, deliveryTime: CONSTRUCTION_DELIVERY_TIME } : {}),
     researchQueue: [],

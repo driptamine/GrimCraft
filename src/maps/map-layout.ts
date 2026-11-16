@@ -11,7 +11,27 @@ import intoTheBreachLayout from '../../maps/4p_into_the_breach/4p_into_the_breac
 import parmenieLayout from '../../maps/6p_parmenie/6p_parmenie.json';
 import vandeaCoastLayout from '../../maps/6p_vandea_coast/6p_vandea_coast.json';
 import burialGroundsLayout from '../../maps/8p_burial_grounds/8p_burial_grounds.json';
+import arielHighlandsLayout from '../../maps/4p_ariel_highlands/4p_ariel_highlands.json';
 import oasisOfSharrLayout from '../../maps/8p_oasis_of_sharr/8p_oasis_of_sharr.json';
+import bloodRiverLayout from '../../maps/2p_blood_river/2p_blood_river.json';
+import fallenCityLayout from '../../maps/2p_fallen_city/2p_fallen_city.json';
+import fataMorganaLayout from '../../maps/2p_fata_morgana/2p_fata_morgana.json';
+import meetingOfMindsLayout from '../../maps/2p_meeting_of_minds/2p_meeting_of_minds.json';
+import outerReachesLayout from '../../maps/2p_outer_reaches/2p_outer_reaches.json';
+import shrineOfExcellionLayout from '../../maps/2p_shrine_of_excellion/2p_shrine_of_excellion.json';
+import titanFallLayout from '../../maps/2p_titan_fall/2p_titan_fall.json';
+import biffysPerilLayout from '../../maps/4p_biffys_peril/4p_biffys_peril.json';
+import gurmunsPassLayout from '../../maps/4p_gurmuns_pass/4p_gurmuns_pass.json';
+import panreaLowlandsLayout from '../../maps/4p_panrea_lowlands/4p_panrea_lowlands.json';
+import paynesRetributionLayout from '../../maps/6p_paynes_retribution/6p_paynes_retribution.json';
+import kasyrLutienLayout from '../../maps/6p_kasyr_lutien/6p_kasyr_lutien.json';
+import thargorumLayout from '../../maps/6p_thargorum/6p_thargorum.json';
+import westernBarrensLayout from '../../maps/6p_western_barrens/6p_western_barrens.json';
+import demesNorthlandsLayout from '../../maps/8p_demes_northlands/8p_demes_northlands.json';
+import forbiddenJungleLayout from '../../maps/8p_forbidden_jungle/8p_forbidden_jungle.json';
+import jalagandaLowlandsLayout from '../../maps/8p_jalaganda_lowlands/8p_jalaganda_lowlands.json';
+import morriahCoastLayout from '../../maps/8p_morriah_coast/8p_morriah_coast.json';
+import rheanJungleLayout from '../../maps/8p_rhean_jungle/8p_rhean_jungle.json';
 
 export interface LayoutPosition {
   x: number;
@@ -51,11 +71,31 @@ const LAYOUTS: Record<string, MapLayoutData> = {
   mortalis: mortalisLayout,
   '6p_mortalis': mortalisLayout,
   '4p_doom_spiral': doomSpiralLayout,
+  '4p_ariel_highlands': arielHighlandsLayout,
   '4p_into_the_breach': intoTheBreachLayout,
   '6p_parmenie': parmenieLayout,
   '6p_vandea_coast': vandeaCoastLayout,
   '8p_burial_grounds': burialGroundsLayout,
   '8p_oasis_of_sharr': oasisOfSharrLayout,
+  '2p_blood_river': bloodRiverLayout,
+  '2p_fallen_city': fallenCityLayout,
+  '2p_fata_morgana': fataMorganaLayout,
+  '2p_meeting_of_minds': meetingOfMindsLayout,
+  '2p_outer_reaches': outerReachesLayout,
+  '2p_shrine_of_excellion': shrineOfExcellionLayout,
+  '2p_titan_fall': titanFallLayout,
+  '4p_biffys_peril': biffysPerilLayout,
+  '4p_gurmuns_pass': gurmunsPassLayout,
+  '4p_panrea_lowlands': panreaLowlandsLayout,
+  '6p_paynes_retribution': paynesRetributionLayout,
+  '6p_kasyr_lutien': kasyrLutienLayout,
+  '6p_thargorum': thargorumLayout,
+  '6p_western_barrens': westernBarrensLayout,
+  '8p_demes_northlands': demesNorthlandsLayout,
+  '8p_forbidden_jungle': forbiddenJungleLayout,
+  '8p_jalaganda_lowlands': jalagandaLowlandsLayout,
+  '8p_morriah_coast': morriahCoastLayout,
+  '8p_rhean_jungle': rheanJungleLayout,
 };
 
 export function layoutFor(mapKey: string): MapLayoutData {

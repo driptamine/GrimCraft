@@ -2,6 +2,7 @@ import structuresJson from '../../animations/space-marines/structures.json';
 import { servitor } from '../../stats/races/space-marines/infantry/servitor.js';
 import { spaceMarine } from '../../stats/races/space-marines/infantry/space_marine.js';
 import { greyKnight } from '../../stats/races/space-marines/infantry/grey_knight.js';
+import { scout } from '../../stats/races/space-marines/infantry/scout.js';
 const structures: Record<string, unknown> = structuresJson;
 
 import infProduction from '../../animations/space-marines/space_marines_structures_infantries_production_list.json';
@@ -28,6 +29,7 @@ export default {
   ],
   units: [
     greyKnight,
+    scout,
   ],
   structures: [
     {
@@ -36,7 +38,7 @@ export default {
       type: 'armoury',
       animations: structures['armoury'],
       cost: 150,
-      time: 10,
+      time: 45,
       production: productionList['armoury.glb'] || []
     },
     {
@@ -45,8 +47,16 @@ export default {
       type: 'barracks',
       animations: structures['barracks'],
       cost: 150,
-      time: 10,
-      production: productionList['barracks.glb'] || []
+      time: 45,
+      hiddenNodes: ['drop_pod'],
+      // Scouts train from the HQ (which shares the barracks list, like the
+      // Guard) as well as from the Chapel-Barracks itself.
+      production: [...(productionList['barracks.glb'] || []), {
+        name: 'scout',
+        icon: 'assets/icons/Space Marines/Units/Basic/scoutmarine_icon.png',
+        cost: 75,
+        time: 12,
+      }]
     },
     {
       name: 'Stronghold',
@@ -54,7 +64,7 @@ export default {
       type: 'command_hq',
       animations: structures['command_hq'],
       cost: 300,
-      time: 15,
+      time: 150,
       hiddenNodes: ['sm_thunderhawk'],
       production: productionList['command_hq.glb'] || []
     },
@@ -64,7 +74,7 @@ export default {
       type: 'land_mine',
       animations: structures['land_mine'],
       cost: 40,
-      time: 4,
+      time: 20,
       production: productionList['land_mine.glb'] || []
     },
     {
@@ -73,7 +83,7 @@ export default {
       type: 'listening_post',
       animations: structures['listening_post'],
       cost: 60,
-      time: 5,
+      time: 30,
       production: productionList['listening_post.glb'] || []
     },
     {
@@ -82,7 +92,7 @@ export default {
       type: 'machine_cult',
       animations: structures['machine_cult'],
       cost: 180,
-      time: 12,
+      time: 40,
       hiddenNodes: ['sm_thunderhawk'],
       production: productionList['machine_cult.glb'] || []
     },
@@ -92,7 +102,7 @@ export default {
       type: 'orbital_relay',
       animations: structures['orbital_relay'],
       cost: 200,
-      time: 12,
+      time: 30,
       production: productionList['orbital_relay.glb'] || []
     },
     {
@@ -101,7 +111,7 @@ export default {
       type: 'plasma_generator',
       animations: structures['plasma_generator'],
       cost: 80,
-      time: 6,
+      time: 30,
       production: productionList['plasma_generator.glb'] || []
     },
     {
@@ -110,7 +120,7 @@ export default {
       type: 'progenitor_temple',
       animations: structures['progenitor_temple'],
       cost: 120,
-      time: 8,
+      time: 30,
       production: productionList['progenitor_temple.glb'] || []
     },
     {
@@ -119,7 +129,7 @@ export default {
       type: 'thermo_plasma_generator',
       animations: structures['thermo_plasma_generator'],
       cost: 120,
-      time: 8,
+      time: 60,
       production: productionList['thermo_plasma_generator.glb'] || []
     },
   ],

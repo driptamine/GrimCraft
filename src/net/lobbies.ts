@@ -9,6 +9,7 @@ export interface LobbyPlayer {
   ping: number;
   player_id?: number;
   controller?: 'human' | 'computer';
+  difficulty?: 'easy' | 'standard' | 'advanced' | 'hard';
 }
 
 export interface Lobby {

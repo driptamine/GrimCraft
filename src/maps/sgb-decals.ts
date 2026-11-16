@@ -4,6 +4,7 @@ import { scene, canvas, pickAt } from '../core/scene.js';
 import { mkPlane, mkLines, mkGroup, disposeObj, loadTexture } from '../render/three-helpers.js';
 import type { MaybeMesh } from '../render/three-helpers.js';
 import { decalBaseSize, decalFlatRotation, drapeDecalLocalZ, resolveDecalUrl, decalLayer } from './decal-size.js';
+import { r2DecalAssets } from './map-source.js';
 import type { SgbDecal, SgbMapData } from './sgb-parser.js';
 
 const DECAL_GLOB: Record<string, string> = import.meta.glob('/maps/**/decals/**/*.{png,jpg,jpeg,webp,tga,dds}', {
@@ -316,9 +317,9 @@ function setSgbDecalStatus(msg: string, className = ''): void {
   element.className = 'terrain-status' + (className ? ' ' + className : '');
 }
 
-function fileUrlForDecalPath(path: string): string | null {
+function fileUrlForDecalPath(path: string, extraAssets?: Record<string, string>): string | null {
   const mapKey = (typeof window !== 'undefined' && (window as unknown as { _currentMapKey?: unknown })._currentMapKey) || '';
-  return resolveDecalUrl(path, mapKey, DECAL_GLOB);
+  return resolveDecalUrl(path, mapKey, extraAssets ? { ...DECAL_GLOB, ...extraAssets } : DECAL_GLOB);
 }
 
 function _createDecalMaterial(url: string, idx: number): THREE.Material {
@@ -594,11 +595,13 @@ export function buildSgbDecalsFromLayout(
 ): void {
   clearSgbDecals();
   const entries = layout?.decals || [];
+  const mapKey = (typeof window !== 'undefined' && (window as unknown as { _currentMapKey?: unknown })._currentMapKey) || '';
+  const assets = r2DecalAssets(mapKey, entries);
   const decals = entries.map((d) => {
     const path = d.ref || '';
     return {
       path,
-      url: fileUrlForDecalPath(path) as string,
+      url: fileUrlForDecalPath(path, assets) as string,
       x: d.x,
       z: d.z,
       sizeRaw: d.size_raw,

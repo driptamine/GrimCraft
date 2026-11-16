@@ -36,12 +36,12 @@
 .mp-shell .mp-server-row.active, .mp-shell .mp-map-row.active { border-color: #d4c277; background: linear-gradient(#575443, #28251a 45%, #191a12); box-shadow: inset 3px 0 #c1ad5a; }
 .mp-shell .mp-server-row:hover, .mp-shell .mp-map-row:hover { filter: brightness(1.3); }
 .mp-parchment { margin: 0 28px; padding: 19px 25px 10px; color: #29291e; background: radial-gradient(ellipse, #e2d6aa, #b4a57a); border: 2px solid #5e614d; border-top: 0; box-shadow: inset 0 0 22px #4d3c2666, 0 4px 8px #000; }
-#mp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 20px; }
-#mp-actions button { padding: 8px 12px; color: #28271d; background: linear-gradient(90deg, #7a463322, #e1d4ae88, #80765322); border: 1px solid #7e6d48; border-left: 4px solid #8c4c3c; font-size: 17px; font-weight: bold; text-shadow: 0 1px #fff5; text-align: left; }
-#mp-actions button:hover { background: #f7e4b6; }
+#mp-actions, #skirmish-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 20px; }
+#mp-actions button, #skirmish-actions button { padding: 8px 12px; color: #28271d; background: linear-gradient(90deg, #7a463322, #e1d4ae88, #80765322); border: 1px solid #7e6d48; border-left: 4px solid #8c4c3c; font-size: 17px; font-weight: bold; text-shadow: 0 1px #fff5; text-align: left; }
+#mp-actions button:hover, #skirmish-actions button:hover { background: #f7e4b6; }
 .mp-shell button:disabled { opacity: .45; cursor: default; }
 .mp-shell button:focus-visible, .mp-shell input:focus-visible, .mp-shell select:focus-visible, .mp-shell summary:focus-visible { outline: 2px solid #e1cd84; outline-offset: 3px; }
-#mp-hint { margin: 10px 0 0; font-size: 11px; min-height: 14px; }
+#mp-hint, #skirmish-slots-status { margin: 10px 0 0; font-size: 11px; min-height: 14px; }
 .mp-right { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
 .mp-map-panel { padding: 10px 16px 16px; flex: none; }
 .mp-map-title { margin: 0 0 12px; background: #121512; border: 1px solid #899280; border-radius: 6px; padding: 7px; text-align: center; font-size: 13px; color: var(--mp-gold); }

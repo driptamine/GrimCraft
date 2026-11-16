@@ -1,3 +1,4 @@
+import { refreshNavigation } from './navigation.js';
 import * as THREE from 'three';
 import { createBuildingEntity, createStructureEntity, createListeningPostConstruction } from '../entities/entities.js';
 import { updateHUD } from '../core/hud.js';
@@ -14,7 +15,7 @@ import { clampStepToRoute, exitsStraight, updateMoverRoute } from '../../pathfin
 import { _soldierTakeDamage, spawnParticles } from './combat.js';
 import { _avoidDir, _groundAt, _snapTerrainBegin } from './terrain.js';
 import { hasAnimatedConstruction } from '../render/construction-animation.js';
-import { canWorkAtStructure, constructionWorkPosition, constructionApproachWaypoint } from '../core/structure-footprint.js';
+import { canWorkAtStructure, constructionWorkPosition, worldFootprint } from '../core/structure-footprint.js';
 import { assignConstructionWork } from './construction.js';
 
 // Shared particle colors/offsets: repair/hit ticks run per builder per
@@ -25,6 +26,7 @@ const _repairOffset = new THREE.Vector3(0, 1.2, 0);
 
 
 export function systemBuilder(world: any, deltaTime: number) {
+  refreshNavigation(world);
   _snapTerrainBegin();
   for (const id of world.query('builder', 'mesh')) {
     const builderComponent = world.get(id, 'builder');
@@ -123,11 +125,7 @@ export function systemBuilder(world: any, deltaTime: number) {
           builderComponent.isBuilding = true;
         }
       } else {
-        const targetId = builderComponent.buildTarget?.pendingEntityId;
-        const site = targetId != null ? world.get(targetId, 'building') || world.get(targetId, 'structure') || world.get(targetId, 'airfield') : null;
-        const order = site ? constructionApproachWaypoint(meshComponent.root.position, builderComponent.moveTarget, site) : builderComponent.moveTarget;
-        const terrainTarget = updateMoverRoute(builderComponent, meshComponent.root.position, order) || order;
-        const routeTarget = site ? constructionApproachWaypoint(meshComponent.root.position, terrainTarget, site) : terrainTarget;
+        const routeTarget = updateMoverRoute(builderComponent, meshComponent.root.position, builderComponent.moveTarget) || builderComponent.moveTarget;
         const rdx = routeTarget.x - meshComponent.root.position.x;
         const rdz = routeTarget.z - meshComponent.root.position.z;
         const rlen = Math.hypot(rdx, rdz) || 1;
@@ -247,7 +245,9 @@ export function _builderRepair(world: any, b: any, m: any, deltaTime: number) {
     return;
   }
   const maxHp = comp.maxHp || comp.hp;
-  const dist = m.root.position.distanceTo(comp.position);
+  const footprint = world.has(b.repairTarget, 'building') || world.has(b.repairTarget, 'structure') || world.has(b.repairTarget, 'airfield') ? worldFootprint(world.has(b.repairTarget, 'airfield') ? { ...comp, type: 'airfield' } : comp) : null;
+  const dist = footprint ? Math.hypot(Math.max(footprint.minX - m.root.position.x, 0, m.root.position.x - footprint.maxX),
+    Math.max(footprint.minZ - m.root.position.z, 0, m.root.position.z - footprint.maxZ)) : m.root.position.distanceTo(comp.position);
   if (dist > 3.5) {
     b.moveTarget = comp.position.clone();
     return;

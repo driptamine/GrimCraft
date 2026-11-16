@@ -26,6 +26,7 @@ import {
   mkCylinder,
   mkLineSystem,
 } from '../render/three-helpers.js';
+import { _groundAt } from '../systems/terrain.js';
 import { selEnd, selStart } from './camera.js';
 
 
@@ -255,14 +256,15 @@ export function updateRallyMarker(bid: number, building: any): void {
   }
   const { rallyPoint } = building;
   const bp = building.position;
+  const gy = _groundAt(rallyPoint.x, rallyPoint.z) || 0;
   const pole = mkCylinder(`rally_pole_${bid}`, 0.08, 0.08, 1.4, 6);
-  pole.position.set(rallyPoint.x, 0.7, rallyPoint.z);
+  pole.position.set(rallyPoint.x, gy + 0.7, rallyPoint.z);
   const poleMat = new THREE.MeshBasicMaterial();
   poleMat.color = new THREE.Color(0.5, 0.5, 0.5);
   pole.material = poleMat;
   pole.userData.pickable = false;
   const flag = mkBox(`rally_flag_${bid}`, 0.55, 0.32, 0.04);
-  flag.position.set(rallyPoint.x + 0.27, 1.55, rallyPoint.z);
+  flag.position.set(rallyPoint.x + 0.27, gy + 1.55, rallyPoint.z);
   const flagMat = new THREE.MeshBasicMaterial();
   flagMat.color = new THREE.Color(0, 0.6, 0.15);
   flag.material = flagMat;
@@ -274,8 +276,8 @@ export function updateRallyMarker(bid: number, building: any): void {
     const t0 = (i + 0.1) / 12;
     const t1 = (i + 0.6) / 12;
     lines.push([
-      new THREE.Vector3(bp.x + (rallyPoint.x - bp.x) * t0, 0.06, bp.z + (rallyPoint.z - bp.z) * t0),
-      new THREE.Vector3(bp.x + (rallyPoint.x - bp.x) * t1, 0.06, bp.z + (rallyPoint.z - bp.z) * t1),
+      new THREE.Vector3(bp.x + (rallyPoint.x - bp.x) * t0, gy + 0.06, bp.z + (rallyPoint.z - bp.z) * t0),
+      new THREE.Vector3(bp.x + (rallyPoint.x - bp.x) * t1, gy + 0.06, bp.z + (rallyPoint.z - bp.z) * t1),
     ]);
     cols.push([dashColor, dashColor]);
   }
@@ -311,14 +313,15 @@ export function updateAirfieldRallyMarker(afid: number, airfield: any): void {
   }
   const { rallyPoint } = airfield;
   const bp = airfield.position;
+  const gy = _groundAt(rallyPoint.x, rallyPoint.z) || 0;
   const pole = mkCylinder(`afr_pole_${afid}`, 0.08, 0.08, 1.4, 6);
-  pole.position.set(rallyPoint.x, 0.7, rallyPoint.z);
+  pole.position.set(rallyPoint.x, gy + 0.7, rallyPoint.z);
   const poleMat = new THREE.MeshBasicMaterial();
   poleMat.color = new THREE.Color(0.5, 0.5, 0.5);
   pole.material = poleMat;
   pole.userData.pickable = false;
   const flag = mkBox(`afr_flag_${afid}`, 0.55, 0.32, 0.04);
-  flag.position.set(rallyPoint.x + 0.27, 1.55, rallyPoint.z);
+  flag.position.set(rallyPoint.x + 0.27, gy + 1.55, rallyPoint.z);
   const flagMat = new THREE.MeshBasicMaterial();
   flagMat.color = new THREE.Color(0, 0.25, 0.6);
   flag.material = flagMat;
@@ -330,8 +333,8 @@ export function updateAirfieldRallyMarker(afid: number, airfield: any): void {
     const t0 = (i + 0.1) / 12;
     const t1 = (i + 0.6) / 12;
     lines.push([
-      new THREE.Vector3(bp.x + (rallyPoint.x - bp.x) * t0, 0.06, bp.z + (rallyPoint.z - bp.z) * t0),
-      new THREE.Vector3(bp.x + (rallyPoint.x - bp.x) * t1, 0.06, bp.z + (rallyPoint.z - bp.z) * t1),
+      new THREE.Vector3(bp.x + (rallyPoint.x - bp.x) * t0, gy + 0.06, bp.z + (rallyPoint.z - bp.z) * t0),
+      new THREE.Vector3(bp.x + (rallyPoint.x - bp.x) * t1, gy + 0.06, bp.z + (rallyPoint.z - bp.z) * t1),
     ]);
     cols.push([dashColor, dashColor]);
   }

@@ -26,7 +26,7 @@ export default {
       type: 'advanced_warp_generator',
       animations: structures['advanced_warp_generator'],
       cost: 120,
-      time: 8,
+      time: 65,
       production: productionList['advanced_warp_generator.glb'] || []
     },
     {
@@ -35,7 +35,7 @@ export default {
       type: 'aspect_portal',
       animations: structures['aspect_portal'],
       cost: 150,
-      time: 10,
+      time: 36,
       production: productionList['aspect_portal.glb'] || []
     },
     {
@@ -44,7 +44,7 @@ export default {
       type: 'land_mine',
       animations: structures['land_mine'],
       cost: 40,
-      time: 4,
+      time: 20,
       production: productionList['land_mine.glb'] || []
     },
     {
@@ -53,7 +53,7 @@ export default {
       type: 'listening_post',
       animations: structures['listening_post'],
       cost: 60,
-      time: 5,
+      time: 24,
       production: productionList['listening_post.glb'] || []
     },
     {
@@ -62,7 +62,7 @@ export default {
       type: 'soul_shrine',
       animations: structures['soul_shrine'],
       cost: 120,
-      time: 8,
+      time: 100,
       production: productionList['soul_shrine.glb'] || []
     },
     {
@@ -71,7 +71,7 @@ export default {
       type: 'support_platform',
       animations: structures['support_platform'],
       cost: 100,
-      time: 7,
+      time: 27,
       production: productionList['support_platform.glb'] || []
     },
     {
@@ -80,7 +80,7 @@ export default {
       type: 'support_portal',
       animations: structures['support_portal'],
       cost: 180,
-      time: 12,
+      time: 60,
       production: productionList['support_portal.glb'] || []
     },
     {
@@ -89,7 +89,7 @@ export default {
       type: 'support_portal_ulthwe',
       animations: structures['support_portal_ulthwe'],
       cost: 180,
-      time: 12,
+      time: 60,
       production: productionList['support_portal_ulthwe.glb'] || []
     },
     {
@@ -98,7 +98,7 @@ export default {
       type: 'warp_generator',
       animations: structures['warp_generator'],
       cost: 80,
-      time: 6,
+      time: 30,
       production: productionList['warp_generator.glb'] || []
     },
     {
@@ -107,7 +107,7 @@ export default {
       type: 'webway_assembly',
       animations: structures['webway_assembly'],
       cost: 300,
-      time: 15,
+      time: 120,
       production: productionList['webway_assembly.glb'] || []
     },
     {
@@ -116,7 +116,7 @@ export default {
       type: 'webway_gate',
       animations: structures['webway_gate'],
       cost: 200,
-      time: 12,
+      time: 22,
       production: productionList['webway_gate.glb'] || []
     },
   ],

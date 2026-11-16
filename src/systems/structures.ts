@@ -1,4 +1,5 @@
 import { clampStepToRoute } from '../../pathfinding/astar-integrated.js';
+import { inheritEntityControl } from '../ai/ownership.js';
 import * as THREE from 'three';
 import {
   _finishConstruction,
@@ -7,6 +8,7 @@ import {
   createSquadEntity,
   createVehicleEntity,
   findUnitConfig,
+  LISTENING_POST_TYPES,
   updateBuildingConstructionVisual,
 } from '../entities/entities.js';
 import { playerFaction, resolveFactionKey } from '../factions.js';
@@ -14,8 +16,11 @@ import { updateHUD } from '../core/hud.js';
 import { updateHpBar } from '../meshes.js';
 import {
   AIRFIELD_BOUNDS,
+  PLAYER,
+  canCommand,
   PLASMA_RATE_PER,
   energy,
+  powerCreditIds,
   setEnergy,
   setResearchedTech,
   world,
@@ -93,7 +98,7 @@ export function systemBuilding(world: any, deltaTime: number) {
           const spawnPt = new THREE.Vector3(buildingComponent.position.x - 6, 0, buildingComponent.position.z);
           if (type === 'squad') {
             const defaultSquad = findUnitConfig(resolveFactionKey(buildingComponent.faction, playerFaction), null);
-            const squadId = createSquadEntity(world, buildingComponent.team, spawnPt.x, spawnPt.z, defaultSquad?.size ?? 5, null, buildingComponent.faction);
+            const squadId = inheritEntityControl(world, id, createSquadEntity(world, buildingComponent.team, spawnPt.x, spawnPt.z, defaultSquad?.size ?? 5, null, buildingComponent.faction));
             if (buildingComponent.rallyPoint) {
               const squadComponent = world.get(squadId, 'squad');
               if (squadComponent) {
@@ -101,7 +106,7 @@ export function systemBuilding(world: any, deltaTime: number) {
               }
             }
           } else if (type === 'builder') {
-            const builderId = createBuilderEntity(world, spawnPt.x, spawnPt.z, buildingComponent.team, buildingComponent.faction);
+            const builderId = inheritEntityControl(world, id, createBuilderEntity(world, spawnPt.x, spawnPt.z, buildingComponent.team, buildingComponent.faction));
             if (buildingComponent.rallyPoint) {
               const builderComponent = world.get(builderId, 'builder');
               if (builderComponent) {
@@ -111,7 +116,7 @@ export function systemBuilding(world: any, deltaTime: number) {
           } else if (buildingComponent.type === 'mechanized' || buildingComponent.type === 'mars_pattern') {
             const item = (buildingComponent.production || []).find((p: any) => p.name === type);
             if (item?.model) {
-              const vehicleId = createVehicleEntity(world, buildingComponent.team, item.name, item.model, item.icon, spawnPt, item.projectileType, buildingComponent.faction);
+              const vehicleId = inheritEntityControl(world, id, createVehicleEntity(world, buildingComponent.team, item.name, item.model, item.icon, spawnPt, item.projectileType, buildingComponent.faction));
               if (buildingComponent.rallyPoint) {
                 const vehicleComponent = world.get(vehicleId, 'vehicle');
                 if (vehicleComponent) {
@@ -125,6 +130,7 @@ export function systemBuilding(world: any, deltaTime: number) {
             const squadId = unitConfig
               ? createSquadEntity(world, buildingComponent.team, spawnPt.x, spawnPt.z, unitConfig.size ?? 5, type, buildingComponent.faction)
               : createSquadEntity(world, buildingComponent.team, spawnPt.x, spawnPt.z, 5, null, buildingComponent.faction);
+            inheritEntityControl(world, id, squadId);
             if (buildingComponent.rallyPoint) {
               const squadComponent = world.get(squadId, 'squad');
               if (squadComponent) {
@@ -133,6 +139,43 @@ export function systemBuilding(world: any, deltaTime: number) {
             }
           }
           updateHUD();
+        }
+      }
+    }
+    // Fortified listening posts (tier 2+) fire their mounted bolters.
+    if (!buildingComponent.constructing && !buildingComponent.pendingWorker
+      && LISTENING_POST_TYPES.includes(buildingComponent.type)
+      && buildingComponent.strategicPointId != null
+      && (world.get(buildingComponent.strategicPointId, 'strategicPoint')?.lpTier || 0) >= 2) {
+      buildingComponent.attackCd = Math.max(0, (buildingComponent.attackCd || 0) - deltaTime);
+      if (buildingComponent.attackCd <= 0) {
+        let closest = null;
+        let minDistance = Infinity;
+        for (const squadId of world.query('squad')) {
+          const squadComponent = world.get(squadId, 'squad');
+          if (!squadComponent || squadComponent.team === buildingComponent.team) {
+            continue;
+          }
+          for (const soldierId of squadComponent.soldiers) {
+            if (soldierId == null || !world.has(soldierId, 'soldier')) {
+              continue;
+            }
+            const soldierMesh = world.get(soldierId, 'mesh');
+            if (!soldierMesh) {
+              continue;
+            }
+            const distance = buildingComponent.position.distanceTo(soldierMesh.root.position);
+            if (distance < minDistance && distance <= 28) {
+              minDistance = distance;
+              closest = soldierId;
+            }
+          }
+        }
+        if (closest) {
+          const muzzle = buildingComponent.position.clone();
+          muzzle.y += 2.5;
+          createBulletEntity(world, muzzle, buildingComponent.team, id, closest);
+          buildingComponent.attackCd = 1;
         }
       }
     }
@@ -148,6 +191,9 @@ export function systemBuilding(world: any, deltaTime: number) {
 
 export function systemStructure(world: any, deltaTime: number) {
   _snapTerrainBegin();
+  // At most MAX_PLASMA generators per completed HQ credit energy;
+  // the deterministic oldest-first subset matches the HUD rate exactly.
+  const credited = powerCreditIds(world);
   for (const id of world.query('structure', 'mesh')) {
     const structureComponent = world.get(id, 'structure');
     const meshComponent = world.get(id, 'mesh');
@@ -289,7 +335,8 @@ export function systemStructure(world: any, deltaTime: number) {
         meshComponent.root._meter.material.transparent = true;
         meshComponent.root._meter.rotation.y += deltaTime * 2;
       }
-      if (['thermoGen', 'thermo_generator', 'plasma_generator'].includes(structureComponent.type)) {
+      if ((structureComponent.type === 'thermoGen' || /generator|energy_core/.test(structureComponent.type))
+        && structureComponent.team === PLAYER && canCommand(structureComponent.team, id) && credited.has(id)) {
         structureComponent.energyTimer += deltaTime * (PLASMA_RATE_PER * 0.1);
         if (structureComponent.energyTimer >= 1) {
           const gained = Math.floor(structureComponent.energyTimer);

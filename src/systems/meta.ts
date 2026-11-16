@@ -1,5 +1,5 @@
 import { localMatchFor } from '../core/local-match.js';
-import { createSquadEntity } from '../entities/entities.js';
+import { updateComputerPlayers } from '../ai/controller.js';
 import {
   PLAYER,
   controlBoth,
@@ -34,51 +34,8 @@ export function systemRequisitionIncome(world: any, deltaTime: number) {
 
 
 export function systemAI(world: any, deltaTime: number) {
-  if (localMatchFor((typeof window !== 'undefined' && window._currentMapKey) || 'arena')) {
-    // Local lobby computers use the same squad movement, pathfinding and combat as players.
-    world._computerOrderTimer = (world._computerOrderTimer || 0) + deltaTime;
-    if (world._computerOrderTimer < 1.5) return;
-    world._computerOrderTimer = 0;
-    const squads = world.query('squad');
-    for (const id of world.query('squad', 'computer')) {
-      const squad = world.get(id, 'squad');
-      let target: any = null;
-      let targetId: number | null = null;
-      let distance = Infinity;
-      for (const otherId of squads) {
-        const other = world.get(otherId, 'squad');
-        if (other.team === squad.team || !other.soldiers.some((s: any) => world.get(s, 'soldier')?.hp > 0)) continue;
-        const d = squad.position.distanceTo(other.position);
-        if (d < distance) { distance = d; target = other; targetId = otherId; }
-      }
-      if (!target) continue;
-      squad.stopped = false;
-      squad.autoChase = true;
-      squad.attackMove = true;
-      squad.forcedTarget = targetId;
-      squad.moveOrder = distance > squad.attackRange * .85 ? target.position.clone() : null;
-    }
-    return;
-  }
-  if (controlBoth) {
-    return;
-  }
-  const enemyTeam = PLAYER === 'blue' ? 'red' : 'blue';
-  const hasLivingChaosMarine = world.query('squad').some((id: any) => {
-    const squad = world.get(id, 'squad');
-    return squad?.team === enemyTeam && squad.faction === 'chaos'
-      && (!squad.unitType || squad.unitType === 'chaos_space_marine')
-      && squad.soldiers.some((soldierId: any) => world.get(soldierId, 'soldier')?.hp > 0);
-  });
-  if (hasLivingChaosMarine) {
-    counters.aiT = 0;
-    return;
-  }
-  counters.aiT += deltaTime;
-  if (counters.aiT >= 28) {
-    counters.aiT = 0;
-    createSquadEntity(world, enemyTeam, 30 + (Math.random() - .5) * 10, (Math.random() - .5) * 40, 4, 'chaos_space_marine', 'chaos');
-  }
+  if (controlBoth && !localMatchFor(window._currentMapKey || 'arena')) return;
+  updateComputerPlayers(world, deltaTime);
 }
 
 

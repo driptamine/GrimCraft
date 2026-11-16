@@ -4,9 +4,10 @@
 // Factions without an HQ are skipped, so a 2-faction match still toggles
 // like before.
 import * as THREE from 'three';
-import { camera, setPlayerTeam } from '../core/scene.js';
+import { camera, setPlayerTeam, world, PLAYER } from '../core/scene.js';
 import { playerFaction, setPlayerFaction } from '../factions.js';
 import { factionsWithHQ, hqPositionForFaction, hqTeamForFaction } from '../hud/data.js';
+import { handoffSandboxFaction } from '../ai/controller.js';
 import { updateHUD } from '../core/hud.js';
 
 export function switchFaction(): void {
@@ -19,8 +20,9 @@ export function switchFaction(): void {
   if (idx >= 0) {
     next = present[(idx + 1) % present.length];
   }
-  setPlayerFaction(next);
   const team = hqTeamForFaction(next);
+  handoffSandboxFaction(world, next, team || PLAYER);
+  setPlayerFaction(next);
   if (team) {
     setPlayerTeam(team);
   }

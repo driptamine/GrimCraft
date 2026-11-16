@@ -295,7 +295,7 @@ export function _moveBuildGhost(sx: number, sy: number): void {
     if (snapCursorPreviewToPoint()) return;
   }
   clampGhostPos(point.x, point.z, currentBounds(), point);
-  _buildGhost.position.set(point.x, buildMode === 'listening_post' ? _groundAt(point.x, point.z) : 0, point.z);
+  _buildGhost.position.set(point.x, _groundAt(point.x, point.z) || 0, point.z);
   _buildGhost.visible = true;syncPreviewBox();
 }
 

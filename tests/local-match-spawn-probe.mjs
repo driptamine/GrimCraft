@@ -39,6 +39,7 @@ setLocalMatch(config);window._currentMapKey=config.mapKey;
 game.resetGame(config.mapKey);
 let world=sceneMod.world;
 assert.equal(world.query('building').length,2);
+assert.equal(sceneMod.requisition,1000);assert.equal(sceneMod.energy,100);
 // Check rendered ECS positions, including the camera, rather than just the planner.
 const basePositions=world.query('building').map(id=>world.get(id,'mesh').root.position);
 assert.ok(basePositions.some(p=>Math.abs(p.x-14.76)<.01 && Math.abs(p.z+102.98)<.01));
@@ -46,26 +47,32 @@ assert.ok(basePositions.some(p=>Math.abs(p.x+5.38)<.01 && Math.abs(p.z-114.06)<.
 assert.equal(sceneMod.camera.target.x,14.76);
 assert.equal(sceneMod.camera.target.z,-102.98);
 
-const squads=world.query('squad').map(id=>world.get(id,'squad'));
-assert.equal(squads.length,4);
-assert.deepEqual([...new Set(squads.map(s=>s.faction))].sort(),['ig','tau']);
-assert.equal(world.query('squad','computer').length,2);
-systemAI(world,2);
-for(const id of world.query('computer')){
-  const squad=world.get(id,'squad');
-  assert.ok(squad.moveOrder);assert.ok(squad.forcedTarget);
-  assert.equal(world.get(squad.forcedTarget,'squad').team,'blue');
+assert.equal(world.query('squad').length,0,'no free combat squads at match start');
+assert.equal(world.query('soldier').length,0);
+assert.equal(world.query('builder').length,2);
+assert.equal(world.query('builder','computer').length,1);
+// AI must order normal production before it can command an army.
+for(let tick=0;tick<400;tick++)world.tick(.1);
+assert.ok(world.query('squad','computer').length>0,'computer builds an army from its worker/HQ start');
+for(const id of world.query('squad')){
+  assert.equal(world.get(id,'squad').faction,'tau','human receives no unrequested units');
+  assert.ok(world.has(id,'computer'));
 }
-// No legacy Chaos replenishment may enter a configured match.
-for(let i=0;i<30;i++)systemAI(world,2);
-assert.equal(world.query('squad').length,4);
 setLobbySlot(lobby,0,{username:'Computer 1',faction:'Necrons',team:1,ping:0,controller:'computer'});
 setLocalMatch(makeLocalMatch(lobby,config.mapKey));game.resetGame(config.mapKey);
 world=sceneMod.world;
-assert.equal(world.query('squad','computer').length,world.query('squad').length);
+assert.equal(world.query('squad').length,0);
+assert.equal(world.query('builder','computer').length,2);
 assert.equal(sceneMod.canCommand('blue'),false);
 assert.equal(sceneMod.canCommand('red'),false);
 setLocalMatch(null);
 assert.equal(sceneMod.canCommand('blue'),true);
-console.log('Local match: selected factions, stable slots, computer orders and all-computer spectator checks passed');
+// Every default map starts with HQs/workers only, across all its race slots.
+for(const mapKey of ['arena','/maps/6p_alvarus/6p_alvarus.sgb','/maps/4p_into_the_breach/4p_into_the_breach.sgb']){
+  window._currentMapKey=mapKey;game.resetGame(mapKey);world=sceneMod.world;
+  assert.equal(world.query('squad').length,0,mapKey);
+  assert.equal(world.query('soldier').length,0,mapKey);
+  assert.equal(world.query('builder').length,world.query('building').length);
+}
+console.log('Local match: worker-only starts, normal AI production, stable slots and spectator checks passed');
 process.exit(0);

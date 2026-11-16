@@ -10,6 +10,7 @@ export interface LocalMatchSeat {
   faction: string;
   team: 'blue' | 'red';
   computer: boolean;
+  difficulty?: 'easy' | 'standard' | 'advanced' | 'hard';
 }
 export interface LocalMatchConfig { mapKey: string; seats: LocalMatchSeat[] }
 let activeMatch: LocalMatchConfig | null = null;
@@ -24,6 +25,7 @@ export function makeLocalMatch(lobby: Lobby, mapKey: string): LocalMatchConfig {
   const seats = lobbySlots(lobby).flatMap((player, slot): LocalMatchSeat[] => player ? [{
     slot, faction: LOBBY_FACTIONS[player.faction] || 'ig',
     team: player.team === 2 ? 'red' : 'blue', computer: player.controller === 'computer',
+    ...(player.difficulty ? { difficulty: player.difficulty } : {}),
   }] : []);
   if (seats.length < 2 || new Set(seats.map(s => s.team)).size < 2) {
     throw new Error('Add a Computer on the opposing team to start the game.');

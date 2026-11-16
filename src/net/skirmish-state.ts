@@ -154,6 +154,7 @@ export function applySkirmishSnapshot(world: any, snapshot: any, playerId: numbe
     }
     const account = snapshot.players.find((a: any) => a.id === playerId);
     if (account) {
+        world._networkEconomy = { requisitionRate: account.requisitionRate, powerRate: account.powerRate };
         setRequisition(account.requisition);
         setEnergy(account.energy);
         setKills(account.kills);

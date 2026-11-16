@@ -71,12 +71,13 @@ export async function load(url, context, next) {
     // identity here. The .ts source still carries type annotations, so run
     // it through the transpiler below instead of serving it raw.
     const raw = await readFile(new URL(url), 'utf8');
-    if (!raw.includes('import.meta.env.VITE_MODEL_BASE') || !raw.includes('import.meta.env.VITE_ASSET_BASE')) {
+    if (!raw.includes('import.meta.env.VITE_MODEL_BASE') || !raw.includes('import.meta.env.VITE_ASSET_BASE') || !raw.includes('import.meta.env.VITE_MAP_BASE')) {
       throw new Error('node-esm-hooks: src/assets drifted, update the shim');
     }
     const neutralized = raw
-      .replace('import.meta.env.VITE_MODEL_BASE', 'undefined')
-      .replace('import.meta.env.VITE_ASSET_BASE', 'undefined');
+      .replaceAll('import.meta.env.VITE_MODEL_BASE', 'undefined')
+      .replaceAll('import.meta.env.VITE_ASSET_BASE', 'undefined')
+      .replaceAll('import.meta.env.VITE_MAP_BASE', 'undefined');
     if (url.endsWith('.ts')) {
       const out = ts.transpileModule(neutralized, {
         compilerOptions: {

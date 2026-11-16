@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mapDirFromKey, mapFileUrl } from './map-source.js';
 
 export interface SgbLayout {
   map: string;
@@ -11,19 +12,14 @@ export interface SgbLayout {
   decals: { ref: string; x: number; z: number; size_raw: number; rotation_rad: number }[];
 }
 
-const LAYOUTS: Record<string, string> = import.meta.glob('/maps/**/layout.json', { query: '?url', import: 'default', eager: true });
-const TEXTURES: Record<string, string> = import.meta.glob('/maps/**/textures/**/*.png', { query: '?url', import: 'default', eager: true });
-
-function mapFolder(mapPath: string): string {
-  const match = String(mapPath).match(/(?:^|\/)maps\/([^/]+)\//);
-  return match ? `/maps/${match[1]}/` : '';
-}
-
 export async function loadSgbLayout(mapPath: string): Promise<SgbLayout | null> {
-  const url = LAYOUTS[mapFolder(mapPath) + 'layout.json'];
-  if (!url) return null;
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Map layout: HTTP ${response.status}`);
+  const dir = mapDirFromKey(mapPath);
+  if (!dir) return null;
+  const response = await fetch(mapFileUrl(dir, 'layout.json'));
+  if (!response.ok) {
+    if (response.status === 404) return null;
+    throw new Error(`Map layout: HTTP ${response.status}`);
+  }
   return response.json();
 }
 
@@ -38,7 +34,8 @@ export async function applySgbDetailTextures(root: THREE.Group, layout: SgbLayou
   await Promise.all(layout.terrain.detail_textures.map(async (detail) => {
     const material = materials.get(detail.index);
     if (!material) return;
-    const url = TEXTURES[mapFolder(mapPath) + detail.file];
+    const dir = mapDirFromKey(mapPath);
+    const url = dir ? mapFileUrl(dir, detail.file) : detail.file;
     if (!url) throw new Error(`Missing map texture: ${detail.file}`);
     const texture = await loader.loadAsync(url);
     texture.colorSpace = THREE.SRGBColorSpace;

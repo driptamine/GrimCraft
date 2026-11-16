@@ -158,7 +158,7 @@ export function syncRuntimeAssets(roots) {
 }
 
 // Manual full sync (`npm run sync-assets`): both trees, incremental against
-// an existing dist. The vite build only syncs maps by default.
+// an existing dist. The vite build syncs neither (R2 serves both).
 const _invokedAs = process.argv[1] ? path.resolve(process.argv[1]) : '';
 if (_invokedAs === fileURLToPath(import.meta.url)) {
   syncRuntimeAssets([

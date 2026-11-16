@@ -9,6 +9,13 @@ import vehProduction from '../../animations/orks/orks_structures_vehicles_produc
 import type { ProductionItem } from './types.js';
 
 const productionList: Record<string, ProductionItem[]> = { ...infProduction, ...vehProduction };
+
+// Delivery flyers, dropped junk loads and their build frames stay visible
+// only while the building constructs; finished huts hide them like the
+// Guard hides its scaffolding and crates.
+const ORK_CONSTRUCTION_NODES = ['bomba', 'ork_drop', 'ork_pile_o_junk', 'ork_structure_skeleton'];
+const withHiddenNodes = <T extends object>(list: T[]): T[] =>
+  list.map((entry) => ({ ...entry, hiddenNodes: ORK_CONSTRUCTION_NODES }));
 export default {
   name: 'Orks',
   hq: 'models/orks/structures/settlement.glb',
@@ -19,14 +26,14 @@ export default {
   units: [
     boyzShoota,
   ],
-  structures: [
+  structures: withHiddenNodes([
     {
       name: 'Bigga Generator',
       model: 'models/orks/structures/bigger_generator.glb',
       type: 'bigger_generator',
       animations: structures['bigger_generator'],
       cost: 120,
-      time: 8,
+      time: 60,
       production: productionList['bigger_generator.glb'] || []
     },
     {
@@ -35,7 +42,7 @@ export default {
       type: 'da_boyz_hut',
       animations: structures['da_boyz_hut'],
       cost: 150,
-      time: 10,
+      time: 40,
       production: productionList['da_boyz_hut.glb'] || []
     },
     {
@@ -44,7 +51,7 @@ export default {
       type: 'generator',
       animations: structures['generator'],
       cost: 80,
-      time: 6,
+      time: 35,
       production: productionList['generator.glb'] || []
     },
     {
@@ -53,7 +60,7 @@ export default {
       type: 'land_mine',
       animations: structures['land_mine'],
       cost: 40,
-      time: 4,
+      time: 20,
       production: productionList['land_mine.glb'] || []
     },
     {
@@ -62,7 +69,7 @@ export default {
       type: 'listening_post',
       animations: structures['listening_post'],
       cost: 60,
-      time: 5,
+      time: 35,
       production: productionList['listening_post.glb'] || []
     },
     {
@@ -80,7 +87,7 @@ export default {
       type: 'pile_o_guns',
       animations: structures['pile_o_guns'],
       cost: 120,
-      time: 8,
+      time: 60,
       production: productionList['pile_o_guns.glb'] || []
     },
     {
@@ -89,7 +96,7 @@ export default {
       type: 'settlement',
       animations: structures['settlement'],
       cost: 300,
-      time: 15,
+      time: 169,
       production: productionList['settlement.glb'] || []
     },
     {
@@ -98,10 +105,10 @@ export default {
       type: 'waagh_banner',
       animations: structures['waagh_banner'],
       cost: 100,
-      time: 7,
+      time: 40,
       production: productionList['waagh_banner.glb'] || []
     },
-  ],
+  ]),
   // Grot build grid (4x3, row-major).
   buildOrder: [
     'settlement', 'da_boyz_hut', 'listening_post', 'generator',

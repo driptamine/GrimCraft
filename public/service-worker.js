@@ -14,11 +14,14 @@
  */
 
 // NOTE: plain static file, copied verbatim from public/ — no Vite defines here.
-const CACHE_VERSION = 3;
+const CACHE_VERSION = 4;
 const APP_CACHE = `grimcraft-app-v${CACHE_VERSION}`;
 const MODELS_CACHE = `grimcraft-models-v${CACHE_VERSION}`;
+const MAPS_CACHE = `grimcraft-maps-v${CACHE_VERSION}`;
 // models/ holds ~270 GLBs (~950MB); trim oldest-first past this cap.
 const MAX_MODEL_ENTRIES = 400;
+// maps/ holds ~28 SGB maps (~400MB of png/sgb/json); same oldest-first trim.
+const MAX_MAP_ENTRIES = 2500;
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -121,7 +124,12 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate' || url.pathname.endsWith('.html')) {
     event.respondWith(networkFirst(request, APP_CACHE));
   } else if (url.origin !== self.location.origin) {
-    event.respondWith(cacheFirst(request, MODELS_CACHE));
+    if (url.pathname.includes('/maps/')) {
+      event.respondWith(cacheFirst(request, MAPS_CACHE));
+      event.waitUntil(trimCache(MAPS_CACHE, MAX_MAP_ENTRIES).catch(() => {}));
+    } else {
+      event.respondWith(cacheFirst(request, MODELS_CACHE));
+    }
   } else if (url.pathname.startsWith('/assets/')) {
     event.respondWith(cacheFirst(request, APP_CACHE));
   } else {

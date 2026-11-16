@@ -21,6 +21,36 @@ describe('startup main menu', () => {
     }
   });
 
+  it('menu shell never blocks on the multiplayer chunk', () => {
+    const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+    const src = fs.readFileSync(path.join(root, 'src/ui/main-menu.ts'), 'utf8');
+    const inject = src.slice(src.indexOf('export async function injectMainMenu'));
+    assert.ok(!/await import\(/.test(inject), 'inject renders without awaiting imports');
+    assert.ok(src.includes("void _ensureMultiplayer().then(() => { hideMainMenu(); _showSkirmishPanel?.(); })"), 'skirmish click waits for the chunk when handlers are missing');
+    assert.ok(src.includes("void _ensureMultiplayer().then(() => { hideMainMenu(); _showConnectOverlay?.(screen); })"), 'multi-player click waits for the chunk when handlers are missing');
+  });
+
+  it('menu stays visible with a loading state until the panel is ready', () => {
+    const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+    const src = fs.readFileSync(path.join(root, 'src/ui/main-menu.ts'), 'utf8');
+    const click = src.slice(src.indexOf('function _onItemClick'));
+    assert.ok(click.includes("loading('LOADING…')"), 'click shows a loading state while the chunk loads');
+    assert.ok(!/^  hideMainMenu\(\);$/m.test(click), 'menu hides only when the panel is ready, never blank');
+  });
+
+  it('entry paints the menu before the heavy graph', () => {
+    const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+    const src = fs.readFileSync(path.join(root, 'src/entry.ts'), 'utf8');
+    assert.ok(
+      src.indexOf("import('./ui/main-menu.js')") < src.indexOf("import('./hud/index.jsx')"),
+      'menu first, hud and game behind it',
+    );
+    assert.ok(
+      src.indexOf("import('./hud/index.jsx')") > src.indexOf('injectMainMenu()'),
+      'hud and game load only after the menu DOM exists',
+    );
+  });
+
   it('renders each credits name on its own line', () => {
     assert.deepEqual(creditNames, ['Driptamine', 'Alexander Morgun', 'Snezhana Shevtsova']);
     const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));

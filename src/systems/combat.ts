@@ -6,12 +6,15 @@ import {
   _allHitboxes,
   kills,
   particles,
+  selBuildings,
   setKills,
+  setSelBuildings,
   world,
 } from '../core/scene.js';
 import { childMeshes, disposeObj, mkSharedMesh } from '../render/three-helpers.js';
 import { isGuardsmanMesh } from '../fx/blood/blood-splat.js';
 import { spawnBloodLiquid } from '../fx/blood/blood-liquid-splat.js';
+import { worldFootprint } from '../core/structure-footprint.js';
 
 
 export function findClosestEnemySoldier(world: any, team: any, fromPos: any, squadIds: any = null) {
@@ -53,6 +56,85 @@ export function findClosestEnemySoldier(world: any, team: any, fromPos: any, squ
   }
   winner.distance = Math.sqrt(minDistSq);
   return winner;
+}
+
+export function findClosestEnemyBuilding(world: any, team: any, fromPos: any, maxDist: number = Infinity) {
+  let winner: any = null;
+  let minDistSq = maxDist === Infinity ? Infinity : maxDist * maxDist;
+  for (const id of [...world.query('building'), ...world.query('structure')]) {
+    const comp = world.get(id, 'building') || world.get(id, 'structure');
+    if (!comp || comp.team === team || (comp.hp != null && comp.hp <= 0)) {
+      continue;
+    }
+    const meshComponent = world.get(id, 'mesh');
+    if (!meshComponent?.root) {
+      continue;
+    }
+    const distSq = fromPos.distanceToSquared(meshComponent.root.position);
+    if (distSq < minDistSq) {
+      minDistSq = distSq;
+      winner = { buildingEntityId: id, distance: 0, radius: buildingEngageRadius(world, id) };
+    }
+  }
+  if (!winner) {
+    return null;
+  }
+  winner.distance = Math.sqrt(minDistSq);
+  return winner;
+}
+
+/** Half-extent of a building used to stop at its walls, not its center. */
+export function buildingEngageRadius(world: any, id: number): number {
+  const comp = world.get(id, 'building') || world.get(id, 'structure');
+  const mesh = world.get(id, 'mesh');
+  if (!comp || !mesh?.root) return 4;
+  const bounds = worldFootprint({ type: comp.type, faction: comp.faction, position: mesh.root.position, constructing: false });
+  return Math.max((bounds.maxX - bounds.minX) / 2, (bounds.maxZ - bounds.minZ) / 2, 2);
+}
+
+export function damageBuilding(world: any, id: number, amount: number): void {
+  const comp = world.get(id, 'building') || world.get(id, 'structure');
+  if (!comp || (comp.hp != null && comp.hp <= 0)) {
+    return;
+  }
+  comp.hp = (comp.hp ?? comp.maxHp ?? 100) - amount;
+  if (comp.hp <= 0) {
+    destroyBuilding(world, id);
+  }
+}
+
+export function destroyBuilding(world: any, id: number): void {
+  for (const squadId of world.query('squad')) {
+    const squad = world.get(squadId, 'squad');
+    if (squad && squad.forcedTarget === id) {
+      squad.forcedTarget = null;
+      squad.forcedSoldierId = null;
+    }
+  }
+  for (const workerId of world.query('builder')) {
+    const worker = world.get(workerId, 'builder');
+    if (!worker) continue;
+    if (worker.buildTarget?.pendingEntityId === id) {
+      worker.buildTarget = null;
+      worker.isBuilding = false;
+    }
+    if (worker.repairTarget === id) worker.repairTarget = null;
+  }
+  const comp = world.get(id, 'building') || world.get(id, 'structure');
+  if (comp?.strategicPointId != null) {
+    const point = world.get(comp.strategicPointId, 'strategicPoint');
+    if (point && point.listeningPostEntityId === id) {
+      point.listeningPostEntityId = null;
+      point.hasListeningPost = false;
+      point.lpTier = 0;
+    }
+  }
+  if (Array.isArray(selBuildings) && selBuildings.includes(id)) {
+    setSelBuildings(selBuildings.filter((entry: number) => entry !== id));
+  }
+  const meshComponent = world.get(id, 'mesh');
+  if (meshComponent) disposeMeshComponent(meshComponent);
+  world.destroyEntity(id);
 }
 
 

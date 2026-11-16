@@ -3,7 +3,7 @@ import path from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import wyw from '@wyw-in-js/vite';
-import { excludeMaps, excludeModels, syncRuntimeAssets } from './scripts/sync-runtime-assets.mjs';
+import { excludeModels, syncRuntimeAssets } from './scripts/sync-runtime-assets.mjs';
 
 function wikiInputs() {
   const entries = { main: 'index.html' };
@@ -44,19 +44,25 @@ export default defineConfig(({ mode }) => {
     mode === 'production'
       ? (process.env.R2_ASSET_BASE || env.R2_ASSET_BASE || r2Endpoint || '')
       : (process.env.R2_ASSET_BASE || env.R2_ASSET_BASE || '');
+  // Maps default to the same R2 bucket (under the `maps/` prefix);
+  // R2_MAP_BASE overrides when map files live elsewhere.
+  const mapBase =
+    mode === 'production'
+      ? (process.env.R2_MAP_BASE || env.R2_MAP_BASE || modelBase)
+      : (process.env.R2_MAP_BASE || env.R2_MAP_BASE || '');
   return {
     plugins: [
       react(),
       wyw(),
       {
-        // Vite wipes dist on every build (emptyOutDir). Maps (~20 MB) sync
-        // every time; models (~0.9 GB of .glb) are skipped unless
-        // GRIM_SYNC_MODELS=1, or synced manually via `npm run sync-assets`.
+        // Vite wipes dist on every build (emptyOutDir). Maps live on R2 and
+        // stream into the service-worker cache in the background (see
+        // src/maps/map-source.js), exactly like models: they are never
+        // copied into dist/. Models (~0.9 GB of .glb) stay behind
+        // GRIM_SYNC_MODELS=1, or sync manually via `npm run sync-assets`.
         name: 'sync-runtime-assets',
         closeBundle() {
-          const roots = [
-            { src: 'maps', dest: 'dist/maps', exclude: excludeMaps, label: 'maps' },
-          ];
+          const roots = [];
           const syncModels = env.GRIM_SYNC_MODELS === '1' || process.env.GRIM_SYNC_MODELS === '1';
           if (syncModels) {
             roots.push({ src: 'models', dest: 'dist/models', exclude: excludeModels, label: 'models' });
@@ -70,6 +76,7 @@ export default defineConfig(({ mode }) => {
     define: {
       'import.meta.env.VITE_MODEL_BASE': JSON.stringify(modelBase),
       'import.meta.env.VITE_ASSET_BASE': JSON.stringify(assetBase),
+      'import.meta.env.VITE_MAP_BASE': JSON.stringify(mapBase),
     },
     server: {
       port: 3000,

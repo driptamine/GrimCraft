@@ -3,6 +3,7 @@ import { updateHUD } from '../core/hud.js';
 import { nextPointOpenState, nextStrategicPointAnim, shouldShowCaptureFlag, updatePointFlag } from '../meshes.js';
 import { world } from '../core/scene.js';
 import { decayedCaptureProgress } from '../entities/soldier-aim.js';
+import { applyListeningPostTier } from '../entities/entities.js';
 import { _snapMeshToTerrain, _snapTerrainBegin } from './terrain.js';
 
 
@@ -119,6 +120,9 @@ export function systemStrategicPoint(world: any, deltaTime: number) {
           strategicPoint.lpTier = 2;
         } else if (item.key === 'heavily_fortified_position') {
           strategicPoint.lpTier = 3;
+        }
+        if (strategicPoint.listeningPostEntityId != null && world.has(strategicPoint.listeningPostEntityId, 'building')) {
+          applyListeningPostTier(world, strategicPoint.listeningPostEntityId);
         }
         updateHUD();
       }

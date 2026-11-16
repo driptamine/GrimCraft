@@ -6,6 +6,11 @@
 # Keep assets/ tracked: the UI icons are build-time sources.
 # (This workspace is not a git repository yet.)
 /models/
+# External SGB texture/decal source pack (hundreds of MB). The converted
+# PNGs under maps/*/textures|decals are what the game and R2 uploads use.
+# Scoped on purpose: maps/*.json are build-time imports and tests read
+# maps/ from disk, so maps/ itself stays tracked.
+/maps/all_tiles/
 /node_modules/
 
 # Local deployment value cheat-sheets (may contain real tokens).
@@ -16,3 +21,4 @@ values-links.md
 /artifacts/*
 !/artifacts/alvarus-true-grid-scale.png
 !/artifacts/alvarus-eldar-true-grid-scale.png
+!/artifacts/into-the-breach-true-grid-scale.png

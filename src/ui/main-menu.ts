@@ -59,7 +59,7 @@ export function hideMainMenu(): void {
   }
 }
 
-function _onItemClick(item: { id: string; label: string }): void {
+function _onItemClick(item: { id: string; label: string }, btn?: HTMLButtonElement): void {
   if (item.id === 'balance') { window.location.assign('/balance');return; }
   const screen = screenFor(item.id);
   if (item.id === 'credits') {
@@ -74,16 +74,54 @@ function _onItemClick(item: { id: string; label: string }): void {
     renderStub(item.label);
     return;
   }
-  hideMainMenu();
+  // The menu stays visible until the target panel is ready: hiding it while
+  // the multiplayer chunk still loads looks like a reload into a blank page.
+  const loading = (label: string): void => {
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = label;
+    }
+  };
   if (screen === 'skirmish') {
     if (_showSkirmishPanel) {
+      hideMainMenu();
       _showSkirmishPanel();
+      return;
     }
+    loading('LOADING…');
+    void _ensureMultiplayer().then(() => { hideMainMenu(); _showSkirmishPanel?.(); }).catch((err) => {
+      console.error('[menu] skirmish chunk failed to load', err);
+      if (btn) { btn.disabled = false; btn.textContent = item.label; }
+    });
     return;
   }
   if (_showConnectOverlay) {
+    hideMainMenu();
     _showConnectOverlay(screen);
+    return;
   }
+  loading('LOADING…');
+  void _ensureMultiplayer().then(() => { hideMainMenu(); _showConnectOverlay?.(screen); }).catch((err) => {
+    console.error('[menu] multiplayer chunk failed to load', err);
+    if (btn) { btn.disabled = false; btn.textContent = item.label; }
+  });
+}
+
+// The multiplayer chunk (lobby, map layouts, netcode) is the heaviest part
+// of startup: the menu shell renders first, the chunk loads behind it.
+let _multiplayerReady: Promise<void> | null = null;
+function _ensureMultiplayer(): Promise<void> {
+  if (!_multiplayerReady) {
+    _multiplayerReady = import('../net/multiplayer.js').then((multiplayer) => {
+      _showConnectOverlay = multiplayer.showConnectOverlay;
+      _hideConnectOverlay = multiplayer.hideConnectOverlay;
+      _showSkirmishPanel = multiplayer.showSkirmishPanel;
+      _hideSkirmishPanel = multiplayer.hideSkirmishPanel;
+      multiplayer._injectConnectUI();
+      _hideConnectOverlay();
+    });
+  }
+  return _multiplayerReady;
 }
 
 function renderMenuList(): void {
@@ -97,7 +135,7 @@ function renderMenuList(): void {
     btn.type = 'button';
     btn.className = 'main-menu-btn';
     btn.textContent = item.label;
-    btn.addEventListener('click', () => _onItemClick(item));
+    btn.addEventListener('click', () => _onItemClick(item, btn));
     list.appendChild(btn);
   }
   // Model source toggle: GLB files from models/ vs built-in procedural
@@ -248,17 +286,14 @@ function renderStub(label: string): void {
 }
 
 export async function injectMainMenu(): Promise<void> {
-  const multiplayer = await import('../net/multiplayer.js');
-  _showConnectOverlay = multiplayer.showConnectOverlay;
-  _hideConnectOverlay = multiplayer.hideConnectOverlay;
-  _showSkirmishPanel = multiplayer.showSkirmishPanel;
-  _hideSkirmishPanel = multiplayer.hideSkirmishPanel;
-  multiplayer._injectConnectUI();
-  _hideConnectOverlay();
+  // Wire the heavy panels behind the menu; the shell below renders now.
+  void _ensureMultiplayer();
 
   if (_menuElement()) {
     showMainMenu();
-    if (serverIdFromPath(window.location.pathname)) _routeListener?.();
+    if (serverIdFromPath(window.location.pathname)) {
+      void _ensureMultiplayer().then(() => _routeListener?.());
+    }
     return;
   }
   const overlay = document.createElement('div');
@@ -293,5 +328,7 @@ export async function injectMainMenu(): Promise<void> {
     _showConnectOverlay?.('multiplayer');
   };
   window.addEventListener('popstate', _routeListener);
-  if (serverIdFromPath(window.location.pathname)) _routeListener();
+  if (serverIdFromPath(window.location.pathname)) {
+    void _ensureMultiplayer().then(() => _routeListener?.());
+  }
 }

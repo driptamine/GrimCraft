@@ -1,121 +1,86 @@
-// Extracts the DATAIMPA "Passability Map" (128x128) out of
-// maps/6p_alvarus/6p_alvarus.sgb into maps/6p_alvarus/6p_alvarus_path.json.
-//
-// Grid orientation: the raw chunk is heightfield-local (same row-major
-// convention as DATAHMAP). Cells are reprojected to WORLD frame through the
-// game's own root transform (applySgbRootTransform from src/sgb-mirror.js
-// with the sgb-upload defaults: rotY 90 + horizontal mirror), so JSON rows
-// map to world z/x bands directly with no transform needed to consume them.
-// DATAIMPA has a 12-byte header: width, height, FLOAT cellWorld. Its
-// authored extent is 256 units, while the terrain mesh covers 512 units.
-// Run: node scripts/extract-sgb-path.mjs
+// Extract the original DATAIMPA paint at its authored scale into world space.
+// Usage: node --import tsx scripts/extract-sgb-path.mjs [maps/<map>/<map>.sgb]
+// Defaults to Alvarus. The map loader discovers the adjacent *_path.json.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { createChunkReader } from '../src/maps/sgb-reader.js';
 import { applySgbRootTransform } from '../src/maps/sgb-mirror.js';
 
 const rootDir = join(dirname(fileURLToPath(import.meta.url)), '..');
-const srcPath = join(rootDir, 'maps', '6p_alvarus', '6p_alvarus.sgb');
-const outPath = join(rootDir, 'maps', '6p_alvarus', '6p_alvarus_path.json');
 
-const GRID = 128;
-// DATAIMPA stores its own cell size; it is not the terrain extent / 128.
-// Mirrors _sgbRotate/_sgbFlipH defaults in src/sgb-upload.js.
-const ROOT_ROT_DEG = 90;
-const ROOT_FLIP_H = true;
-
-function readImpaGrid(buf) {
-  const rr = createChunkReader(buf);
-  rr.skipChunky();
-  let end = rr.size;
-  for (const want of ['FOLDSCEN', 'FOLDWSTC', 'FOLDMSTC', 'FOLDPFDR', 'DATAIMPA']) {
+export function readImpaGrid(buffer) {
+  const reader = createChunkReader(buffer);
+  reader.skipChunky();
+  let end = reader.size;
+  for (const wanted of ['FOLDSCEN', 'FOLDWSTC', 'FOLDMSTC', 'FOLDPFDR', 'DATAIMPA']) {
     let found = false;
-    while (rr.position < end) {
-      const h = rr.readHeader();
-      const pe = rr.position + h.size;
-      if (h.typeid === want) {
-        end = pe;
+    while (reader.position < end) {
+      const header = reader.readHeader();
+      const payloadEnd = reader.position + header.size;
+      if (header.typeid === wanted) {
+        end = payloadEnd;
         found = true;
         break;
       }
-      while (rr.position < pe) rr.skip(pe - rr.position);
+      reader.skip(payloadEnd - reader.position);
     }
-    if (!found) throw new Error('chunk not found: ' + want);
+    if (!found) throw new Error('chunk not found: ' + wanted);
   }
-  const sx = rr.readU32();
-  const sz = rr.readU32();
-  if (sx !== GRID || sz !== GRID) throw new Error(`unexpected IMPA dims ${sx}x${sz}`);
-  const cellWorld = rr.readFloat();
-  if (!Number.isFinite(cellWorld) || cellWorld <= 0) throw new Error('invalid IMPA cell size');
-  if (end - rr.position !== sx * sz) throw new Error('IMPA payload size mismatch');
-  return { raw: rr.readData(sx * sz), cellWorld };
+  const width = reader.readU32(), height = reader.readU32();
+  const cellWorld = reader.readFloat();
+  if (!width || !height || !Number.isFinite(cellWorld) || cellWorld <= 0) throw new Error('invalid IMPA geometry');
+  if (end - reader.position !== width * height) throw new Error('IMPA payload size mismatch');
+  return { raw: reader.readData(width * height), width, height, cellWorld };
 }
 
-const buf = readFileSync(srcPath);
-const { raw, cellWorld: CELL } = readImpaGrid(buf);
-const HALF = GRID * CELL / 2;
-
-const root = new THREE.Object3D();
-applySgbRootTransform(root, ROOT_ROT_DEG, ROOT_FLIP_H);
-root.updateMatrixWorld(true);
-const worldToLocal = root.matrixWorld.clone().invert();
-const v = new THREE.Vector3();
-
-const rows = [];
-const counts = {};
-const unknowns = [];
-for (let r = 0; r < GRID; r++) {
-  const row = new Array(GRID);
-  for (let c = 0; c < GRID; c++) {
-    const wx = -HALF + (c + 0.5) * CELL;
-    const wz = -HALF + (r + 0.5) * CELL;
-    v.set(wx, 0, wz).applyMatrix4(worldToLocal);
-    const i = Math.min(GRID - 1, Math.max(0, Math.floor((v.x + HALF) / CELL)));
-    const j = Math.min(GRID - 1, Math.max(0, Math.floor((v.z + HALF) / CELL)));
-    const val = raw[j * GRID + i];
-    row[c] = val;
-    counts[val] = (counts[val] || 0) + 1;
-    if (val !== 2 && val !== 3 && val !== 7) unknowns.push({ value: val, col: c, row: r, worldX: +wx.toFixed(1), worldZ: +wz.toFixed(1) });
+export function extractSgbPath(buffer, map) {
+  const { raw, width, height, cellWorld } = readImpaGrid(buffer);
+  // Same yaw/mirror as sgb-upload. The quarter turn swaps rectangular axes.
+  const sizeX = height, sizeZ = width;
+  const originX = -sizeX * cellWorld / 2, originZ = -sizeZ * cellWorld / 2;
+  const terrainRoot = new THREE.Object3D();
+  applySgbRootTransform(terrainRoot, 90, true);
+  terrainRoot.updateMatrixWorld(true);
+  const inverse = terrainRoot.matrixWorld.clone().invert(), point = new THREE.Vector3();
+  const rows = [], counts = {};
+  for (let row = 0; row < sizeZ; row++) {
+    const cells = [];
+    for (let column = 0; column < sizeX; column++) {
+      point.set(originX + (column + .5) * cellWorld, 0, originZ + (row + .5) * cellWorld).applyMatrix4(inverse);
+      const localColumn = Math.min(width - 1, Math.max(0, Math.floor(point.x / cellWorld + width / 2)));
+      const localRow = Math.min(height - 1, Math.max(0, Math.floor(point.z / cellWorld + height / 2)));
+      const value = raw[localRow * width + localColumn];
+      cells.push(value); counts[value] = (counts[value] || 0) + 1;
+    }
+    rows.push(cells);
   }
-  rows.push(row);
+  const legend = { 2: 'free ground', 7: 'closed paint (borders, cliff/flat zones) — route around', 3: 'fringe at closed-zone edges (treat as closed for movement)' };
+  for (const value of Object.keys(counts)) if (!(value in legend)) legend[value] = 'other source paint (closed for movement)';
+  return {
+    map,
+    source: {
+      file: `${map}.sgb`, chunk: 'FOLDWSTC/FOLDMSTC/FOLDPFDR/DATAIMPA', chunkName: 'Passability Map',
+      note: 'Read DATAIMPA width, height and FLOAT cell size before the cell bytes. Reprojected through the game terrain root transform without stretching to the terrain extent.',
+    },
+    grid: {
+      sizeX, sizeZ, cellWorld, originX, originZ, frame: 'world',
+      layout: `rows[r][c]: world x in [originX + c*${cellWorld}, originX + (c+1)*${cellWorld}), z in [originZ + r*${cellWorld}, originZ + (r+1)*${cellWorld})`,
+      transform: 'applySgbRootTransform(rotY=90, flipH=true) per src/sgb-mirror.js and src/sgb-upload.js defaults',
+    },
+    legend,
+    counts, rows,
+  };
 }
 
-const doc = {
-  map: '6p_alvarus',
-  source: {
-    file: '6p_alvarus.sgb',
-    chunk: 'FOLDWSTC/FOLDMSTC/FOLDPFDR/DATAIMPA',
-    chunkName: 'Passability Map',
-    note: 'Read DATAIMPA width, height and FLOAT cell size before the cell bytes. Reprojected through the game terrain root transform; all strategic points and relics lie on open paint.',
-  },
-  grid: {
-    sizeX: GRID,
-    sizeZ: GRID,
-    cellWorld: CELL,
-    originX: -HALF,
-    originZ: -HALF,
-    frame: 'world',
-    layout: `rows[r][c]: world x in [originX + c*${CELL}, originX + (c+1)*${CELL}), z in [originZ + r*${CELL}, originZ + (r+1)*${CELL})`,
-    transform: 'applySgbRootTransform(rotY=90, flipH=true) per src/sgb-mirror.js and src/sgb-upload.js defaults',
-  },
-  legend: {
-    2: 'free ground',
-    7: 'closed paint (borders, cliff/flat zones) — route around',
-    3: 'fringe at closed-zone edges (treat as closed for movement)',
-  },
-  counts,
-  rows,
-};
-
-const head = JSON.stringify({ ...doc, rows: undefined }, null, 2).replace(/\n\}$/, '');
-const body = '"rows": [\n' + rows.map((row) => '    [' + row.join(', ') + ']').join(',\n') + '\n  ]\n}';
-writeFileSync(outPath, head + ',\n  ' + body + '\n');
-console.log('wrote', outPath);
-console.log('counts:', JSON.stringify(counts));
-console.log('unknown cells:', JSON.stringify(unknowns));
-// Anchors: passability borders closed; map center and objective free.
-const at = (wx, wz) => rows[Math.floor((wz + HALF) / CELL)][Math.floor((wx + HALF) / CELL)];
-console.log('anchors: east=', at(HALF - 1, 0), 'west=', at(1 - HALF, 0), 'south=', at(0, HALF - 1));
-console.log('anchor center (0,0)=', at(0, 0), 'hill-face (42,-102)=', at(42, -102), 'hill-point (110,-88)=', at(110, -88));
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const sourcePath = process.argv[2] ? resolve(process.argv[2]) : join(rootDir, 'maps/6p_alvarus/6p_alvarus.sgb');
+  const map = basename(sourcePath).replace(/\.sgb$/i, '');
+  const outputPath = join(dirname(sourcePath), `${map}_path.json`);
+  const doc = extractSgbPath(readFileSync(sourcePath), map);
+  const head = JSON.stringify({ ...doc, rows: undefined }, null, 2).replace(/\n\}$/, '');
+  const body = '"rows": [\n' + doc.rows.map(row => '    [' + row.join(', ') + ']').join(',\n') + '\n  ]\n}';
+  writeFileSync(outputPath, head + ',\n  ' + body + '\n');
+  console.log(`Wrote ${outputPath}: ${doc.grid.sizeX}×${doc.grid.sizeZ}, cell=${doc.grid.cellWorld}, counts=${JSON.stringify(doc.counts)}`);
+}

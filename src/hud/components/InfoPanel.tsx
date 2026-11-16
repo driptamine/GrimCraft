@@ -6,7 +6,7 @@ import { R2Img, StatRow } from '../bits.jsx';
 import { assetUrl } from '../../render/assets.js';
 import { productionQueueIcon } from '../queue-icons.js';
 import { MAX_UPGRADES_PER_SQUAD, meleeDamageEstimate, numberOfUpgrades } from '../../entities/soldier-aim.js';
-import { DEFAULT_ARMOR_CLASS, dpsAgainst, getWeapon } from '../../combat/stats.js';
+import { ARMOR_LABELS, baseDamagePerSecond, DEFAULT_ARMOR_CLASS, dpsAgainst, getWeapon, type ArmorClass } from '../../combat/stats.js';
 import { taskbarIconUrl } from '../../ui/taskbar-icons.js';
 import { useHUDVersion } from '../useHUD.js';
 import {
@@ -52,6 +52,22 @@ function ResearchQueue({ items }: any): JSX.Element | null {
       </QueueItemsRow>
     </QueueWrap>
   );
+}
+
+/** Base combat stats shared by the squad card and the enemy hover card:
+ * attack range, armour type and base damage of the unit's weapon. */
+function unitCombatRows(aliveSols: any[], sq: any): JSX.Element[] {
+  const first = aliveSols.map((sid: any) => world.get(sid, 'soldier')).find(Boolean);
+  const weapon = getWeapon(first?.weapon);
+  const perSecond = baseDamagePerSecond(weapon);
+  const range = weapon ? `${weapon.range}u` : `${(sq?.attackRange ?? 0).toFixed(0)}u`;
+  const armour = (first?.armorClass && (ARMOR_LABELS[first.armorClass as ArmorClass] || first.armorClass)) || '—';
+  const base = perSecond ? `${Math.round(perSecond.min)}-${Math.round(perSecond.max)}` : '—';
+  return [
+    <StatRow key="rng" icon="🎯" label="RNG" value={range} />,
+    <StatRow key="arm" icon="🛡️" label="ARMOUR" value={armour} />,
+    <StatRow key="dmg" icon="💥" label="BASE DMG" value={base} />,
+  ];
 }
 
 export function InfoPanel(): JSX.Element {
@@ -209,7 +225,8 @@ export function InfoPanel(): JSX.Element {
       const menMax = sq.maxSquadSize ?? SQUAD_MAX;
       stats = (
         <>
-          <StatRow icon={taskbarIconUrl('meleedamage') || '🗡️'} label={null} value={mel} />
+          <StatRow icon={taskbarIconUrl('meleedamage') || '🗡️'} label="MELEE" value={mel} />
+          {unitCombatRows(aliveSols, sq)}
           <StatRow icon={taskbarIconUrl('squadsize') || '👥'} label={null} value={`${aliveSols.length}/${menMax}`} cls={aliveSols.length < 3 ? 'warn' : aliveSols.length === menMax ? 'good' : ''} />
           <StatRow icon={taskbarIconUrl('rangedamage') || '⚡'} label={null} value={dps} />
           <StatRow icon={taskbarIconUrl('numberofupgrades') || '⬆️'} label={null} value={`${upgrades}/${MAX_UPGRADES_PER_SQUAD}`} />
@@ -250,11 +267,14 @@ export function InfoPanel(): JSX.Element {
         }
       });
       const percentage = mhp > 0 ? hp / mhp : 0;
+      const mel = meleeDamageEstimate(aliveSols.map((sid: any) => world.get(sid, 'soldier'))).toFixed(1);
       title = 'ENEMY — RIGHT-CLICK TO ATTACK';
       stats = (
         <>
           <StatRow icon={taskbarIconUrl('squadsize') || '👥'} label="MEN" value={`${aliveSols.length}/${sq.maxSquadSize ?? SQUAD_MAX}`} cls={aliveSols.length < (sq.maxSquadSize ?? SQUAD_MAX) * 0.4 ? 'warn' : ''} />
           <StatRow icon="❤️" label="HP" value={`${Math.ceil(hp)} / ${mhp}`} cls={percentage < 0.4 ? 'warn' : ''} />
+          <StatRow icon={taskbarIconUrl('meleedamage') || '🗡️'} label="MELEE" value={mel} />
+          {unitCombatRows(aliveSols, sq)}
         </>
       );
     }

@@ -864,8 +864,9 @@ function TacticaActions(): JSX.Element | null {
 
 /* ── Listening Post upgrades (Imperial Guard) ────────────────────────── */
 
-function ListeningPostActions(): JSX.Element | null {
-  const sp = world.get(selListeningPost, 'strategicPoint');
+function ListeningPostActions({ pointId }: { pointId?: number } = {}): JSX.Element | null {
+  const id = pointId ?? selListeningPost;
+  const sp = id == null ? null : world.get(id, 'strategicPoint');
   if (!sp) return null;
 
   const cfg: FactionStructureEntry = getStructureConfig(entityFaction(sp), 'listening_post') || {};
@@ -876,7 +877,7 @@ function ListeningPostActions(): JSX.Element | null {
   const researchingItem = sp.researchQueue?.[0] || null;
 
   const startUpgrade = (a: FactionAddonEntry) => {
-    if(sendSkirmishCommand({UpgradePoint:{point_id:selListeningPost,key:a.name}}))return;
+    if(sendSkirmishCommand({UpgradePoint:{point_id:id,key:a.name}}))return;
     if (sp.researchQueue.length > 0) return;
     if (a.tier !== undefined && sp.lpTier >= a.tier) return;
     if (sp.lpTier < (a.requiresTier || 1)) return;
@@ -943,6 +944,11 @@ export function ActionsGrid(): JSX.Element | null {
   if (view === 'building') {
     const b = world.get(selBuildings[0], 'building');
     const s = world.get(selBuildings[0], 'structure');
+    if (b?.type === 'listening_post') {
+      const pid = typeof b.strategicPointId === 'number' ? b.strategicPointId
+        : world.query('strategicPoint').find((p: number) => world.get(p, 'strategicPoint')?.listeningPostEntityId === selBuildings[0]);
+      if (pid != null && world.has(pid, 'strategicPoint')) return <ListeningPostActions pointId={pid} />;
+    }
     if (b?.type === 'hq') return <HQActions />;
     if (b?.type === 'infantry_command') return <InfantryCommandActions />;
     if (b?.type === 'mechanized') return <MechanizedActions />;

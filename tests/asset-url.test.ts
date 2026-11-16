@@ -46,6 +46,14 @@ describe('asset url', () => {
     assert.equal(url, 'assets/icons/missing.png');
   });
 
+  it('production build defines a map base and ships no maps in dist', () => {
+    const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+    const vite = fs.readFileSync(path.join(root, 'vite.config.js'), 'utf8');
+    assert.ok(vite.includes('VITE_MAP_BASE'), 'production build defines a map base');
+    assert.ok(vite.includes('R2_MAP_BASE'), 'map base is overridable');
+    assert.ok(!vite.includes("dest: 'dist/maps'"), 'maps are never copied into dist');
+  });
+
   it('routes HUD image points through assetUrl', () => {
     const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
     const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');

@@ -5,6 +5,7 @@ import { scene, camera, addCameraChangeObserver, PLAYER } from '../core/scene.js
 import { disposeObj, childMeshes } from '../render/three-helpers.js';
 import { applySgbRootTransform } from './sgb-mirror.js';
 import { factionBasePosition } from './map-layout.js';
+import { fetchMapFile } from './map-source.js';
 import type { SgbMapData } from './sgb-parser.js';
 
 declare global {
@@ -46,7 +47,7 @@ async function loadPassGridForMap(mapPath: string): Promise<void> {
   window.__sgbPassGrid = null;
   const url = String(mapPath || '').replace(/\.sgb$/i, '') + '_path.json';
   try {
-    const res = await fetch(url, { cache: 'no-store' });
+    const res = await fetchMapFile(url);
     if (!res.ok) {
       return;
     }
@@ -60,7 +61,7 @@ async function loadPassGridForMap(mapPath: string): Promise<void> {
     // Hand paint lives in the sidecar edits file so path.json keeps
     // matching the SGB bytes exactly; missing file means no overrides.
     try {
-      const eres = await fetch(String(mapPath || '').replace(/\.sgb$/i, '') + '_path_edits.json', { cache: 'no-store' });
+      const eres = await fetchMapFile(String(mapPath || '').replace(/\.sgb$/i, '') + '_path_edits.json');
       if (eres.ok) {
         const edoc = await eres.json();
         const { applyPathEdits } = await import('../../pathfinding/astar-integrated.js');
@@ -134,7 +135,7 @@ export async function loadSgbFile(file: File): Promise<void> {
 export async function loadSgbUrl(url: string, label: string, mapPath = ''): Promise<void> {
   setSgbStatus('LOADING ' + (label || url).slice(0, 24) + '…', 'loading');
   try {
-    const res = await fetch(url, { cache: 'no-store' });
+    const res = await fetchMapFile(url);
     if (!res.ok) {
       throw new Error('HTTP ' + res.status);
     }

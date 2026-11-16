@@ -52,22 +52,19 @@ for (const mapKey of ['arena', '/maps/6p_alvarus/6p_alvarus.sgb', '/maps/6p_mort
     factions.FACTIONS.necrons.infantry[1].model === 'models/necrons/infantry/necron_basic_warrior.glb',
     'soldier slot is necron_basic_warrior.glb',
   );
-  const squads = necronSquads(world);
-  check(squads.length === 2, `two necron squads spawned (got ${squads.length})`);
-  for (const [i, s] of squads.entries()) {
-    check(s.c.team === 'blue', `squad ${i} on default blue side`);
-    check(s.c.unitType === null, `squad ${i} uses default soldier (unitType null)`);
-    check(s.c.projectileType === 'lightning', `squad ${i} fires green lightning`);
-    check(aliveSoldiers(world, s).length === 5, `squad ${i} has 5 soldiers`);
-    const roots = aliveSoldiers(world, s).map((sid) => world.get(sid, 'mesh').root);
-    check(roots.every((r) => r.name === 'faction_soldier_root'), `squad ${i} meshes resolved via soldier slot`);
-  }
-
-  for (let i = 0; i < 30; i++) world.tick(1 / 60);
-  const after = necronSquads(world);
-  check(after.length === 2, `two necron squads persist after 30 ticks (got ${after.length})`);
-  for (const [i, s] of after.entries()) {
-    check(aliveSoldiers(world, s).length === 5, `squad ${i} still 5 soldiers after 30 ticks`);
+  check(world.query('squad').length === 0, 'reset creates no combat squads');
+  const workers=world.query('builder').filter(id=>world.get(id,'builder').faction==='necrons');
+  check(workers.length===1, 'Necrons start with one worker');
+  // Unit visuals still work when the player orders normal HQ production.
+  const hqId=world.query('building').find(id=>world.get(id,'building').faction==='necrons');
+  world.get(hqId,'building').queue.push({type:'squad',progress:0,total:3});
+  for(let tick=0;tick<70;tick++)world.tick(.05);
+  const produced=necronSquads(world);
+  check(produced.length===1, 'HQ production creates the requested squad');
+  for(const squad of produced){
+    check(squad.c.projectileType==='lightning','produced Necrons fire green lightning');
+    check(aliveSoldiers(world,squad).length===5,'produced squad has five warriors');
+    check(aliveSoldiers(world,squad).every(id=>world.get(id,'mesh').root.name==='faction_soldier_root'),'produced meshes resolve through the soldier slot');
   }
 }
 

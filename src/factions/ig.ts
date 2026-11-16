@@ -149,7 +149,7 @@ export default {
       animations: structures['infantry_command'],
       hiddenNodes: STRUCTURE_HIDDEN_NODES,
       cost: 150,
-      time: 10,
+      time: 36,
       production: [
         {
           name: 'guardsmen',
@@ -195,7 +195,7 @@ export default {
       animations: structures['listening_post'],
       hiddenNodes: STRUCTURE_HIDDEN_NODES,
       cost: 60,
-      time: 5,
+      time: 30,
       production: [],
       addons: [
         {
@@ -225,7 +225,7 @@ export default {
       animations: structures['mars_pattern'],
       hiddenNodes: STRUCTURE_HIDDEN_NODES,
       cost: 150,
-      time: 10,
+      time: 45,
       production: [{
         name: 'baneblade',
         icon: 'assets/icons/Imperial Guard/Units/Vehicles/guard_squad_baneblade.png',
@@ -242,7 +242,7 @@ export default {
       animations: structures['mechanized'],
       hiddenNodes: STRUCTURE_HIDDEN_NODES,
       cost: 180,
-      time: 12,
+      time: 45,
       production: [
         {
           name: 'chimera',
@@ -309,7 +309,7 @@ export default {
       animations: structures['plasma_generator'],
       hiddenNodes: STRUCTURE_HIDDEN_NODES,
       cost: 80,
-      time: 6,
+      time: 30,
       production: []
     },
     {
@@ -319,7 +319,7 @@ export default {
       animations: structures['tactica_control'],
       hiddenNodes: STRUCTURE_HIDDEN_NODES,
       cost: 120,
-      time: 8,
+      time: 45,
       production: [],
       research: [
         {
@@ -431,7 +431,7 @@ export default {
       animations: structures['turret_heavy_bolter'],
       hiddenNodes: STRUCTURE_HIDDEN_NODES,
       cost: 100,
-      time: 7,
+      time: 48,
       production: []
     },
     {
@@ -451,7 +451,7 @@ export default {
       animations: structures['land_mine'],
       hiddenNodes: STRUCTURE_HIDDEN_NODES,
       cost: 50,
-      time: 4,
+      time: 20,
       production: []
     },
   ],

@@ -193,3 +193,12 @@ it('network Necron shots use animated green lightning without applying local dam
   world.tick(.17);assert.equal(world.has(shotId, 'replicaShot'), false);assert.equal(root.parent, null);
   assert.equal(world.get(102, 'soldier').hp, 100);
 });
+
+
+it('uses the authoritative resource rates in the multiplayer HUD', () => {
+  const world = new World();sceneMod.setWorld(world);window._multiplayerMode=true;
+  applySkirmishSnapshot(world,{schema:2,tick:1,entities:[],players:[{id:1,team:'blue',faction:'ig',requisition:1000,energy:100,kills:0,research:[],requisitionRate:26,powerRate:10}]},1);
+  assert.equal(sceneMod.requisition,1000);assert.equal(sceneMod.energy,100);
+  assert.equal(sceneMod.getRequisitionRate(world),26);assert.equal(sceneMod.getPowerRate(world),10);
+  window._multiplayerMode=false;
+});

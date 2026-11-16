@@ -4,17 +4,18 @@
 // never disagrees with the local steering in avoid.js.
 //
 // Contract with the game:
-// - No grid (flat maps, menu) -> every function returns null: squads keep
-//   the exact old straight-line behavior.
+// - No painted grid or buildings -> straight-line movement. Buildings on
+//   flat maps participate in routing just like those on SGB terrain.
 // - Straight line free -> null: no waypoint state, zero overhead per tick.
 // - Blocked/boxed with no route -> escape: standing on closed paint, the
 //   mover steps out to the nearest free cell first (never straight through
 //   the wall); the step guard stops movement when no free route exists.
 // - Route state lives on the squad component (_astarPath/_astarKey, local
-//   only): recomputed deterministically when the order changes, so there is
+//   only): recomputed when the order or building contours change, so there is
 //   nothing extra to sync for multiplayer.
 import { astar } from './astar.js';
 import { sgbPassBlockedAt } from './avoid.js';
+import { buildingRevision, hasBuildingObstacles, navigationRadius, buildingLineClear, projectBuildingDestination, findBuildingRoute } from './building-routing.js';
 import { _groundAt } from '../src/systems/terrain.js';
 
 const DEFAULT_SLOPE_PENALTY = 24;
@@ -223,8 +224,14 @@ export function smoothPathCells(passGrid, cells, groundAt = null) {
 // route). Otherwise world waypoints from start to goal.
 export function findSquadPath(from, to, opts = {}) {
   const passGrid = _gridOf(opts);
-  if (!passGrid) return null;
   const groundAt = _groundOf(opts);
+  if (hasBuildingObstacles()) {
+    const lineClear=(a,b)=>!passGrid||hasLineOfSight(passGrid,a.x,a.z,b.x,b.z);
+    return findBuildingRoute(from,to,{passGrid,radius:opts.radius??.5,groundAt,maxExpand:opts.maxExpand,slopePenalty:opts.slopePenalty??DEFAULT_SLOPE_PENALTY,slopeCap:opts.slopeCap??DEFAULT_SLOPE_CAP,
+      lineClear,smoothClear:(a,b,isGoal=false)=>lineClear(a,b)&&((isGoal&&Math.hypot(a.x-b.x,a.z-b.z)<=FINAL_APPROACH_HOP)||
+        (!legBlockedByGrade(groundAt,a.x,a.z,b.x,b.z)&&ascentAlongLine(groundAt,a.x,a.z,b.x,b.z)<=CLIMB_DETOUR_ASCENT))});
+  }
+  if (!passGrid) return null;
   if (sgbPassBlockedAt(passGrid, from.x, from.z) === false
     && sgbPassBlockedAt(passGrid, to.x, to.z) === false
     && hasLineOfSight(passGrid, from.x, from.z, to.x, to.z, groundAt)
@@ -274,19 +281,20 @@ export function findSquadPath(from, to, opts = {}) {
 // cell center. Returns null when the destination is already free, the grid
 // is missing, or nothing free is in reach: the caller keeps the original
 // destination unchanged.
-export function snapOrderToFree(x, z, passGrid = null) {
+export function snapOrderToFree(x, z, passGrid = null, radius = .5) {
   const grid = passGrid ?? _gridOf({});
-  if (!grid || !sgbPassBlockedAt(grid, x, z)) return null;
-  const cell = worldToCell(grid, x, z);
-  if (!cell) return null;
-  const free = nearestFreeCell(grid, cell.x, cell.y);
-  if (!free) return null;
-  return cellToWorld(grid, free.x, free.y);
+  let point={x,z};
+  if (grid && sgbPassBlockedAt(grid,x,z)) {
+    const cell=worldToCell(grid,x,z),free=cell&&nearestFreeCell(grid,cell.x,cell.y);
+    if(free)point=cellToWorld(grid,free.x,free.y);
+  }
+  point=projectBuildingDestination(point,{x,z},radius,p=>!sgbPassBlockedAt(grid,p.x,p.z));
+  return point.x===x&&point.z===z?null:point;
 }
 
 // Per-tick route target for a ground mover (squad, APC, vehicle, builder):
 // the current waypoint, or null when heading straight at the order. Rebuilds
-// only when the order changes; drops reached waypoints as the mover advances.
+// when the order or building contours change; drops reached waypoints as the mover advances.
 // Route state lives on the mover component (local only, recomputed
 // deterministically, nothing extra to sync).
 export function updateMoverRoute(mover, from, order, opts = {}) {
@@ -297,7 +305,7 @@ export function updateMoverRoute(mover, from, order, opts = {}) {
   // keyPrecision: pursuit targets move constantly — rebuild only when the
   // target meaningfully moved (pass cell granularity for pursuits).
   const kp = opts.keyPrecision ?? 0.1;
-  if (_routingMode !== 'astar') {
+  if (_routingMode !== 'astar' && !hasBuildingObstacles()) {
     mover[pathKey] = null;
     mover[keyKey] = null;
     return null;
@@ -307,13 +315,18 @@ export function updateMoverRoute(mover, from, order, opts = {}) {
     mover[keyKey] = null;
     return null;
   }
-  const key = Math.round(order.x / kp) + ',' + Math.round(order.z / kp);
+  const radius=opts.radius??navigationRadius(mover);
+  if(hasBuildingObstacles()&&(order===mover.moveOrder||order===mover.moveTarget)) {
+    const projected=projectBuildingDestination(order,from,radius,p=>!sgbPassBlockedAt(_gridOf(opts),p.x,p.z));
+    if(projected!==order){order.x=projected.x;order.z=projected.z;}
+  }
+  const key = Math.round(order.x / kp) + ',' + Math.round(order.z / kp) + (hasBuildingObstacles()?'|'+buildingRevision()+'|'+radius:'');
   if (!mover[pathKey] || mover[keyKey] !== key) {
     mover[keyKey] = key;
     mover[pathKey] = findSquadPath(
       { x: from.x, z: from.z },
       { x: order.x, z: order.z },
-      opts,
+      {...opts,radius},
     ) || [];
   }
   const grid = _gridOf(opts);
@@ -334,12 +347,15 @@ export function updateMoverRoute(mover, from, order, opts = {}) {
     const wp = mover[pathKey][0];
     // Standing on closed paint: never drop the exit waypoint — walking to
     // the nearest free cell first is what gets out with minimal crossing.
-    if (Math.hypot(wp.x - from.x, wp.z - from.z) < WAYPOINT_REACH && !standingBlocked) {
+    const next=mover[pathKey][1]||order;
+    const canSkip=!hasBuildingObstacles()||(buildingLineClear(from,next,radius)&&(!grid||hasLineOfSight(grid,from.x,from.z,next.x,next.z)));
+    if (Math.hypot(wp.x - from.x, wp.z - from.z) < WAYPOINT_REACH && !standingBlocked && canSkip) {
       mover[pathKey].shift();
     } else {
       return wp;
     }
   }
+  if(hasBuildingObstacles()&&!buildingLineClear(from,order,radius))mover[keyKey]=null;
   return null;
 }
 
@@ -378,7 +394,7 @@ export function applyPathEdits(passGrid, edits) {
 // drilling through) — see the sgb-ground tests.
 export function exitsStraight(mover, x, z) {
   const grid = _gridOf({});
-  if (!grid || !sgbPassBlockedAt(grid, x, z)) return false;
+  if (!hasBuildingObstacles() && (!grid || !sgbPassBlockedAt(grid, x, z))) return false;
   return Object.keys(mover).some(
     (k) => k.startsWith('_astarPath') && Array.isArray(mover[k]) && mover[k].length,
   );
@@ -390,10 +406,11 @@ export function exitsStraight(mover, x, z) {
 // Units already inside closed paint may escape to their routed free cell.
 export function clampStepToRoute(mover, fromX, fromZ, dx, dz) {
   const passGrid = (typeof window !== 'undefined') ? window.__sgbPassGrid : undefined;
-  if (!passGrid || sgbPassBlockedAt(passGrid, fromX, fromZ)) return [dx, dz];
-  const clear = (sx, sz) => hasLineOfSight(passGrid, fromX, fromZ, fromX + sx, fromZ + sz);
-  if (clear(dx, dz)) return [dx, dz];
-  if (dx !== 0 && clear(dx, 0)) return [dx, 0];
-  if (dz !== 0 && clear(0, dz)) return [0, dz];
-  return [0, 0];
+  const from={x:fromX,z:fromZ},radius=navigationRadius(mover);
+  const clear = (sx,sz) => buildingLineClear(from,{x:fromX+sx,z:fromZ+sz},radius,true)
+    && (!passGrid||sgbPassBlockedAt(passGrid,fromX,fromZ)||hasLineOfSight(passGrid,fromX,fromZ,fromX+sx,fromZ+sz));
+  if (clear(dx,dz)) return [dx,dz];
+  if (dx!==0&&clear(dx,0)) return [dx,0];
+  if (dz!==0&&clear(0,dz)) return [0,dz];
+  return [0,0];
 }

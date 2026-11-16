@@ -8,7 +8,7 @@ import { cursorCss } from '../ui/cursors.js';
 import { FACTIONS, playerFaction, resolveFactionKey } from '../factions.js';
 import { updateHUD } from '../core/hud.js';
 import { canPlaceListeningPost } from '../meshes.js';
-import { netPlaceBuilding, netMoveSquads, netAttackSquad } from '../net/multiplayer.js';
+import { netPlaceBuilding, netMoveSquads, netAttackSquad, netAttackBuilding } from '../net/multiplayer.js';
 import {
   COSTS,
   JET_ALT,
@@ -119,6 +119,32 @@ export function issueRightClick(sx: number, sy: number): void {
             const vehicle = world.get(id, 'vehicle');
             if (vehicle) {
               vehicle.moveOrder = new THREE.Vector3(squad.position.x, 0, squad.position.z);
+            }
+          });
+          updateHUD();
+          return;
+        }
+      }
+      const buildingTargetId = hit.meta.buildingEntityId ?? hit.meta.structureEntityId;
+      const buildingTarget = buildingTargetId != null
+        ? (world.get(buildingTargetId, 'building') || world.get(buildingTargetId, 'structure'))
+        : null;
+      if (buildingTargetId != null && buildingTarget && selSquads.length > 0) {
+        const attackers = selSquads.filter((id) => {
+          const t = world.get(id, 'squad')?.team;
+          return t && t !== buildingTarget.team && canCommand(t);
+        });
+        if (attackers.length > 0) {
+          if (window._multiplayerMode) netAttackBuilding(attackers, buildingTargetId);
+          attackers.forEach((id) => {
+            const psq = world.get(id, 'squad');
+            if (psq) {
+              psq.forcedTarget = buildingTargetId;
+              psq.forcedSoldierId = null;
+              psq.moveOrder = null;
+              psq.flyOrder = null;
+              psq.captureOrderSpId = null;
+              psq.stopped = false;
             }
           });
           updateHUD();

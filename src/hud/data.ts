@@ -3,7 +3,7 @@ import { world, selBuilder, selSquads, selBuildings, selListeningPost, requisiti
 export const PLASMA_ENERGY_COST = 15;
 import { FACTIONS, playerFaction, getStructureConfig, ARENA_POSITION_FACTIONS } from '../factions.js';
 import type { ProductionItem } from '../factions/types.js';
-import { ARMOR_LABELS, type ArmorClass } from '../combat/stats.js';
+import { ARMOR_LABELS, baseDamagePerSecond, getWeapon, type ArmorClass } from '../combat/stats.js';
 
 export interface FocusPosition {
   x: number;
@@ -206,8 +206,15 @@ export function unitTooltip(item: any, factionKey: string = playerFaction): stri
     const stats = [];
     if (unit.hp) stats.push(`HP ${unit.hp}`);
     if (unit.armor) stats.push(`ARMOR ${ARMOR_LABELS[unit.armor as ArmorClass] || unit.armor}`);
-    if (unit.damage) stats.push(`DMG ${unit.damage}`);
-    if (unit.attackRange) stats.push(`RNG ${unit.attackRange}u`);
+    const weapon = unit.weapon ? getWeapon(unit.weapon) : null;
+    const perSecond = baseDamagePerSecond(weapon);
+    if (weapon) {
+      stats.push(weapon.melee ? 'MELEE' : `RNG ${weapon.range}u`);
+      if (perSecond) stats.push(`BASE DMG ${Math.round(perSecond.min)}-${Math.round(perSecond.max)}`);
+    } else {
+      if (unit.damage) stats.push(`DMG ${unit.damage}`);
+      if (unit.attackRange) stats.push(`RNG ${unit.attackRange}u`);
+    }
     if (unit.size) stats.push(`SIZE ${unit.size}`);
     if (unit.squadSize) stats.push(`MAX ${unit.squadSize}`);
     if (stats.length) lines.push(stats.join(' · '));
@@ -245,7 +252,9 @@ export function addonTooltip(addon: any): string {
 }
 
 export function getBarracksProduction(factionKey: string = playerFaction): ProductionItem[] {
-  return getStructureProduction('infantry_command', factionKey) || getStructureProduction('barracks', factionKey);
+  // Chaos trains its basic infantry at the temple, which doubles as the
+  // barracks list the HQ reads (string entries never render as buttons).
+  return getStructureProduction('infantry_command', factionKey) || getStructureProduction('barracks', factionKey) || getStructureProduction('chaos_temple', factionKey);
 }
 
 export function getViewKind(): string {

@@ -6,8 +6,8 @@ import path from 'node:path';
 
 const probePath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'necron-reset-probe.mjs');
 
-describe('necron default spawn', () => {
-  it('resetGame fields two size-5 warrior squads on arena and SGB maps', () => {
+describe('necron worker start and HQ production', () => {
+  it('resetGame starts with a worker and HQ production creates a warrior squad', () => {
     const output = execFileSync(process.execPath, [probePath], {
       encoding: 'utf8',
       timeout: 120000,

@@ -1,3 +1,5 @@
+import { mapFileUrl } from '../maps/map-source.js';
+
 // NOTE: call import.meta.glob unconditionally — vite replaces these calls
 // statically at build time, while `typeof import.meta.glob` is undefined at
 // runtime (browser and node alike), so it can't be used as a guard.
@@ -5,7 +7,7 @@ let MAP_GLOB: Record<string, string> = {};
 let MAP_PREVIEW_GLOB: Record<string, string> = {};
 try {
   MAP_GLOB = import.meta.glob('/maps/**/*.sgb', { as: 'url', eager: true });
-  MAP_PREVIEW_GLOB = import.meta.glob('/maps/**/*_preview.png', { as: 'url', eager: true });
+  MAP_PREVIEW_GLOB = import.meta.glob(['/maps/**/*_preview.png', '/maps/**/*_icon_custom.png', '/maps/**/*_icon.png'], { as: 'url', eager: true });
 } catch (_) {
   // Plain node (tests): no vite transform, keep the empty maps.
 }
@@ -44,8 +46,8 @@ export function playersFor(path: string): number | null {
 }
 
 export function previewFor(path: string, previews: Record<string, string> = MAP_PREVIEW_GLOB): string | null {
-  const key = String(path).replace(/\.sgb$/i, '') + '_preview.png';
-  return previews[key] || null;
+  const base = String(path).replace(/\.sgb$/i, '');
+  return previews[base + '_icon_custom.png'] || previews[base + '_icon.png'] || previews[base + '_preview.png'] || null;
 }
 
 export function listBuiltinMaps(glob: Record<string, string> = MAP_GLOB, previews: Record<string, string> = MAP_PREVIEW_GLOB): MapEntry[] {
@@ -58,6 +60,23 @@ export function listBuiltinMaps(glob: Record<string, string> = MAP_GLOB, preview
       players: playersFor(path),
       previewUrl: previewFor(path, previews),
     }));
+}
+
+// Production serves maps/ from R2, never from dist/, so the build-time globs
+// above are empty there: fall back to the uploaded manifest (same entries,
+// resolved through mapUrl for the bucket or the local dev server).
+export async function listMaps(fetchImpl: typeof fetch = fetch): Promise<MapEntry[]> {
+  const builtin = listBuiltinMaps();
+  if (builtin.length) return builtin;
+  const { listRemoteMaps } = await import('../maps/map-source.js');
+  const remote = await listRemoteMaps(fetchImpl);
+  return remote.map((entry) => ({
+    path: entry.path,
+    url: entry.url,
+    name: entry.name || displayName(entry.path),
+    players: entry.players,
+    previewUrl: entry.previewUrl,
+  }));
 }
 
 export function entryLabel({ name, players }: { name: string; players: number | null }): string {
@@ -191,7 +210,7 @@ async function applyMapDecalAutoPair(path: string, _url: string): Promise<void> 
   // Full-coverage sheet the user's own store-list calls the 100%-ground
   // decal: the DDS-derived PNG (256x256, same footprint as the old one).
   // Tiling is eye-picked; defaults come from tex-tile-x/y.
-  loadTerrainTextureUrl('/maps/6p_alvarus/decals/terrain/chaos_taint_02_dds.png', '6P ALVARUS');
+  loadTerrainTextureUrl(mapFileUrl('6p_alvarus', 'decals/terrain/chaos_taint_02_dds.png'), '6P ALVARUS');
 
   // Project the per-decal layout (maps/*_layout_upd.json) onto the surface,
   // mirroring the ground-sheet attachment for x/z/size/angle.

@@ -102,12 +102,26 @@ export function segmentEntersFootprint(from: GroundPoint, to: GroundPoint, bound
 /** Small visibility graph routes around the drop instead of cutting across its centre.
  * The returned waypoint is still passed through the existing terrain pathfinder.
  */
-export function constructionApproachWaypoint(from: GroundPoint, goal: GroundPoint, site: FootprintSite): GroundPoint {
-  const footprint = worldFootprint(site, true), padding = WORKER_RADIUS + .35;
-  const bounds = { minX: footprint.minX - padding, maxX: footprint.maxX + padding, minZ: footprint.minZ - padding, maxZ: footprint.maxZ + padding };
-  if (insideFootprint(from, bounds)) return outsideFootprint(from, bounds, .01);
-  if (!segmentEntersFootprint(from, goal, bounds)) return goal;
-  const points = [from, goal, { x: bounds.minX, z: bounds.minZ }, { x: bounds.maxX, z: bounds.minZ }, { x: bounds.minX, z: bounds.maxZ }, { x: bounds.maxX, z: bounds.maxZ }];
+export function constructionApproachWaypoint(from: GroundPoint, goal: GroundPoint, site: FootprintSite | FootprintSite[]): GroundPoint {
+  const sites = Array.isArray(site) ? site : [site];
+  const padding = WORKER_RADIUS + .35;
+  const nearby = sites.filter(entry => {
+    const footprint = worldFootprint(entry);
+    return footprint.maxX >= Math.min(from.x, goal.x) - 12 && footprint.minX <= Math.max(from.x, goal.x) + 12
+      && footprint.maxZ >= Math.min(from.z, goal.z) - 12 && footprint.minZ <= Math.max(from.z, goal.z) + 12;
+  });
+  const obstacles = nearby.map(entry => {
+    const footprint = worldFootprint(entry);
+    return { minX: footprint.minX - padding, maxX: footprint.maxX + padding, minZ: footprint.minZ - padding, maxZ: footprint.maxZ + padding };
+  });
+  const containing = obstacles.find(bounds => insideFootprint(from, bounds));
+  if (containing) return outsideFootprint(from, containing, .01);
+  const blocked = (left: GroundPoint, right: GroundPoint) => obstacles.some(bounds => segmentEntersFootprint(left, right, bounds));
+  if (!blocked(from, goal)) return goal;
+  const points = [from, goal, ...obstacles.flatMap(bounds => [
+    { x: bounds.minX, z: bounds.minZ }, { x: bounds.maxX, z: bounds.minZ },
+    { x: bounds.minX, z: bounds.maxZ }, { x: bounds.maxX, z: bounds.maxZ },
+  ])];
   const distances = points.map(() => Infinity), previous = points.map(() => -1), visited = new Set<number>();distances[0] = 0;
   for (let step = 0; step < points.length; step++) {
     let current = -1;
@@ -116,7 +130,7 @@ export function constructionApproachWaypoint(from: GroundPoint, goal: GroundPoin
     if (current < 0 || !Number.isFinite(distances[current]) || current === 1) break;
     visited.add(current);
     for (let next = 0; next < points.length; next++) {
-      if (next === current || visited.has(next) || segmentEntersFootprint(points[current], points[next], bounds)) continue;
+      if (next === current || visited.has(next) || blocked(points[current], points[next])) continue;
       const distance = distances[current] + Math.hypot(points[current].x - points[next].x, points[current].z - points[next].z);
       if (distance < distances[next]) { distances[next] = distance;previous[next] = current; }
     }

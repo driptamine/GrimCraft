@@ -1,3 +1,4 @@
+import { refreshNavigation } from './navigation.js';
 import * as THREE from 'three';
 import { createBeamEntity, createBulletEntity, createLaserBulletEntity, createPlasmaBulletEntity } from '../entities/entities.js';
 import { updateHUD } from '../core/hud.js';
@@ -10,6 +11,7 @@ import { _avoidDir, _groundAt, _snapTerrainBegin } from './terrain.js';
 
 
 export function systemApc(world: any, deltaTime: number) {
+  refreshNavigation(world);
   _snapTerrainBegin();
   for (const id of world.query('apc', 'mesh')) {
     const apc = world.get(id, 'apc');
@@ -32,6 +34,7 @@ export function systemApc(world: any, deltaTime: number) {
       if (distance < 1) {
         apc.moveOrder = null;
       } else {
+        apc._navigationRadius = 1.2;
         const routeTarget = updateMoverRoute(apc, apc.position, apc.moveOrder) || apc.moveOrder;
         const rdx = routeTarget.x - apc.position.x;
         const rdz = routeTarget.z - apc.position.z;
@@ -139,6 +142,7 @@ export function systemApc(world: any, deltaTime: number) {
 
 
 export function systemVehicle(world: any, deltaTime: number) {
+  refreshNavigation(world);
   _snapTerrainBegin();
   for (const id of world.query('vehicle', 'mesh')) {
     const vehicle = world.get(id, 'vehicle');
@@ -154,6 +158,7 @@ export function systemVehicle(world: any, deltaTime: number) {
       if (distance < 1) {
         vehicle.moveOrder = null;
       } else {
+        vehicle._navigationRadius = 1;
         const routeTarget = updateMoverRoute(vehicle, vehicle.position, vehicle.moveOrder) || vehicle.moveOrder;
         const rdx = routeTarget.x - vehicle.position.x;
         const rdz = routeTarget.z - vehicle.position.z;

@@ -45,6 +45,34 @@ describe('pwa', () => {
     }
     execFileSync(process.execPath, ['--check', swPath]);
   });
+
+  it('caches cross-origin map files in the maps cache, not models', async () => {
+    const vm = await import('node:vm');
+    const listeners = new Map();
+    const opened = [];
+    const fakeCache = { match: async () => null, put: async () => {} };
+    vm.runInNewContext(readFileSync(swPath, 'utf8'), {
+      URL,
+      self: { addEventListener: (name, callback) => listeners.set(name, callback), location: { origin: 'https://grimcraft.example.com' } },
+      fetch: async () => ({ ok: true, clone: () => ({ ok: true }) }),
+      caches: {
+        match: async () => null,
+        open: async (name) => { opened.push(name); return fakeCache; },
+        keys: async () => [],
+      },
+    });
+    let response;
+    const pending = [];
+    listeners.get('fetch')({
+      request: { method: 'GET', url: 'https://r2.example.com/maps/2p_blood_river/layout.json', cache: 'default', mode: 'cors' },
+      respondWith: (value) => { response = value; },
+      waitUntil: (value) => { pending.push(value.catch(() => null)); },
+    });
+    assert.ok(await response, 'maps respond from cache-first');
+    assert.ok(opened.some((name) => String(name).startsWith('grimcraft-maps-v')), `maps cache used, got ${opened}`);
+    assert.ok(!opened.some((name) => String(name).startsWith('grimcraft-models-v')), 'models cache untouched');
+    await Promise.all(pending);
+  });
 });
 
 it('fresh map requests bypass the service worker cache', async () => {

@@ -25,6 +25,32 @@ describe('map selection menu', () => {
     assert.equal(previewFor('/maps/other/other.sgb', previews), null);
   });
 
+  it('previewFor prefers icon_custom over icon over _preview', () => {
+    const previews = {
+      '/maps/a/a_icon_custom.png': 'custom-img',
+      '/maps/a/a_icon.png': 'icon-img',
+      '/maps/a/a_preview.png': 'preview-img',
+      '/maps/b/b_icon.png': 'icon-img',
+      '/maps/b/b_preview.png': 'preview-img',
+      '/maps/c/c_preview.png': 'preview-img',
+    };
+    assert.equal(previewFor('/maps/a/a.sgb', previews), 'custom-img');
+    assert.equal(previewFor('/maps/b/b.sgb', previews), 'icon-img');
+    assert.equal(previewFor('/maps/c/c.sgb', previews), 'preview-img');
+  });
+
+  it('every shipped map has an icon preview except the known icon-less one', () => {
+    const noIcon = new Set(['8p_oasis_of_sharr']);
+    for (const dir of fs.readdirSync(path.join(root, 'maps'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)) {
+      const folder = path.join(root, 'maps', dir);
+      if (!fs.readdirSync(folder).some((f) => f.toLowerCase() === `${dir.toLowerCase()}.sgb`)) continue;
+      const files = fs.readdirSync(folder).map((f) => f.toLowerCase());
+      const has = files.includes(`${dir.toLowerCase()}_icon_custom.png`) || files.includes(`${dir.toLowerCase()}_icon.png`) || files.includes(`${dir.toLowerCase()}_preview.png`);
+      if (noIcon.has(dir)) assert.equal(has, false, dir);
+      else assert.ok(has, `${dir} has no map preview`);
+    }
+  });
+
   it('entryLabel appends the player count when known', () => {
     assert.equal(entryLabel({ name: '4p doom spiral', players: 4 }), '4p doom spiral (4P)');
     assert.equal(entryLabel({ name: '6p alvarus', players: 6 }), '6p alvarus (6P)');
@@ -85,6 +111,33 @@ describe('map selection menu', () => {
     const grid = src.slice(src.indexOf('function _buildMapGrid'), src.indexOf('function _setConnectOverlay'));
     assert.ok(grid.includes('defaultSkirmishMap(cards)'), 'grid consults the default');
     assert.ok(grid.includes('_selectedMap = { path: def.path, url: def.url, name: def.name };'), 'default becomes the selection');
+  });
+
+  it('skirmish grid selects on click and opens slots on double-click', () => {
+    const src = fs.readFileSync(path.join(root, 'src/net/multiplayer.ts'), 'utf8');
+    const grid = src.slice(src.indexOf('function _buildMapGrid'), src.indexOf('function _setConnectOverlay'));
+    const click = grid.slice(grid.indexOf("addEventListener('click'"), grid.indexOf("addEventListener('dblclick'"));
+    assert.ok(click.includes('_renderMapDetail(card, detail)'), 'first click renders the detail preview');
+    assert.ok(click.includes('_openSkirmishSlots(card)'), 'second click on the selected card opens slots');
+    assert.ok(click.includes("if (key === selectedKey && btn.classList.contains('active'))"), 'slots open only for the already selected card');
+    const dblclick = grid.slice(grid.indexOf("addEventListener('dblclick'"));
+    assert.ok(dblclick.includes('_openSkirmishSlots(card)'), 'double-click opens the slot menu');
+  });
+
+  it('listMaps falls back to the uploaded manifest when the build glob is empty', async () => {
+    const { listMaps, listBuiltinMaps } = await import('../src/ui/maps-menu.js');
+    const { resetMapManifestForTests } = await import('../src/maps/map-source.js');
+    assert.deepEqual(listBuiltinMaps({}, {}), [], 'empty globs in production builds');
+    const stubFetch = async (url) => {
+      assert.equal(String(url), '/maps/manifest.json');
+      return { ok: true, json: async () => [{ path: '/maps/a/a.sgb', name: 'a land', players: 4, preview: '/maps/a/a_icon_custom.png' }] };
+    };
+    resetMapManifestForTests();
+    assert.deepEqual(await listMaps(stubFetch), [{
+      path: '/maps/a/a.sgb', url: '/maps/a/a.sgb', name: 'a land', players: 4, previewUrl: '/maps/a/a_icon_custom.png',
+    }]);
+    resetMapManifestForTests();
+    assert.deepEqual(await listMaps(async () => ({ ok: false, status: 404 })), [], 'failed manifest means no maps, not a crash');
   });
 
   it('listBuiltinMaps sorts entries and attaches meta', () => {

@@ -1,6 +1,7 @@
 import structuresJson from '../../animations/chaos/structures.json';
 import { heretic } from '../../stats/races/chaos/infantry/heretic.js';
 import { chaosSpaceMarine } from '../../stats/races/chaos/infantry/chaos_space_marine.js';
+import { cultist } from '../../stats/races/chaos/infantry/cultist.js';
 import { bloodthirsterStats as bloodthirster } from '../../stats/races/chaos/infantry/bloodthirster.js';
 const structures: Record<string, unknown> = structuresJson;
 
@@ -18,6 +19,7 @@ export default {
   ],
   units: [
     bloodthirster,
+    cultist,
   ],
   structures: [
     {
@@ -26,7 +28,7 @@ export default {
       type: 'armoury',
       animations: structures['armoury'],
       cost: 150,
-      time: 10,
+      time: 45,
       production: productionList['armoury.glb'] || []
     },
     {
@@ -44,8 +46,15 @@ export default {
       type: 'chaos_temple',
       animations: structures['chaos_temple'],
       cost: 150,
-      time: 10,
-      production: productionList['chaos_temple.glb'] || []
+      time: 57,
+      // Cultists train from the HQ (which falls back to the temple list as
+      // its barracks) as well as from the Chaos Temple itself.
+      production: [...(productionList['chaos_temple.glb'] || []), {
+        name: 'cultist',
+        icon: 'assets/icons/Chaos/Units/Basic/cultist_icon.png',
+        cost: 50,
+        time: 12.5,
+      }]
     },
     {
       name: 'Desecrated Stronghold',
@@ -53,7 +62,7 @@ export default {
       type: 'desecrated_stronghold',
       animations: structures['desecrated_stronghold'],
       cost: 300,
-      time: 15,
+      time: 185,
       production: productionList['desecrated_stronghold.glb'] || []
     },
     {
@@ -78,7 +87,7 @@ export default {
       type: 'land_mine',
       animations: structures['land_mine'],
       cost: 40,
-      time: 4,
+      time: 20,
       production: productionList['land_mine.glb'] || []
     },
     {
@@ -87,7 +96,7 @@ export default {
       type: 'listening_post',
       animations: structures['listening_post'],
       cost: 60,
-      time: 5,
+      time: 25,
       production: productionList['listening_post.glb'] || []
     },
     {
@@ -96,7 +105,7 @@ export default {
       type: 'machine_pit',
       animations: structures['machine_pit'],
       cost: 180,
-      time: 12,
+      time: 45,
       production: productionList['machine_pit.glb'] || []
     },
     {
@@ -105,7 +114,7 @@ export default {
       type: 'plasma_generator',
       animations: structures['plasma_generator'],
       cost: 80,
-      time: 6,
+      time: 30,
       production: productionList['plasma_generator.glb'] || []
     },
     {
@@ -114,7 +123,7 @@ export default {
       type: 'sacrificial_circle',
       animations: structures['sacrificial_circle'],
       cost: 120,
-      time: 8,
+      time: 35,
       production: productionList['sacrificial_circle.glb'] || []
     },
     {
@@ -123,7 +132,7 @@ export default {
       type: 'thermo_plasma_generator',
       animations: structures['thermo_plasma_generator'],
       cost: 120,
-      time: 8,
+      time: 65,
       production: productionList['thermo_plasma_generator.glb'] || []
     },
   ],

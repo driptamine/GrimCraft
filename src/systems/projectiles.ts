@@ -15,7 +15,7 @@ import {
   world,
 } from '../core/scene.js';
 import { childMeshes, disposeObj, mkBox, mkDisc } from '../render/three-helpers.js';
-import { _bulletDestroy, _soldierTakeDamage, spawnParticles } from './combat.js';
+import { _bulletDestroy, _soldierTakeDamage, damageBuilding, spawnParticles } from './combat.js';
 import { _groundAt, _snapTerrainBegin } from './terrain.js';
 
 export const _boltLookTarget = new THREE.Vector3();
@@ -64,7 +64,9 @@ export function systemBullet(world: any, deltaTime: number) {
     _bulletTarget.copy(meshComponent.root.position).add(_bulletTravel.set(bulletComponent.vx, bulletComponent.vy, bulletComponent.vz));
     meshComponent.root.lookAt(_bulletTarget);
     const targetMeshComponent = world.get(bulletComponent.targetId, 'mesh');
-    if (targetMeshComponent && world.has(bulletComponent.targetId, 'soldier')) {
+    const targetIsBuilding = !world.has(bulletComponent.targetId, 'soldier')
+      && (world.has(bulletComponent.targetId, 'building') || world.has(bulletComponent.targetId, 'structure'));
+    if (targetMeshComponent && (world.has(bulletComponent.targetId, 'soldier') || targetIsBuilding)) {
       targetMeshComponent.root.getWorldPosition(_bulletTarget);
       _bulletTarget.y += bulletComponent.aimHeight ?? 0;
       // Test the whole frame's path: a fast round can pass the body between
@@ -74,9 +76,10 @@ export function systemBullet(world: any, deltaTime: number) {
       const fraction = lengthSq > 0 ? THREE.MathUtils.clamp(_bulletClosest.copy(_bulletTarget).sub(_bulletStart).dot(_bulletTravel) / lengthSq, 0, 1) : 0;
       _bulletClosest.copy(_bulletStart).addScaledVector(_bulletTravel, fraction);
       const distance = _bulletClosest.distanceTo(_bulletTarget);
-      if (distance < .6) {
+      if (distance < (targetIsBuilding ? 2.5 : .6)) {
         meshComponent.root.position.copy(_bulletClosest);
-        _soldierTakeDamage(world, bulletComponent.targetId, bulletComponent.damage);
+        if (targetIsBuilding) damageBuilding(world, bulletComponent.targetId, bulletComponent.damage);
+        else _soldierTakeDamage(world, bulletComponent.targetId, bulletComponent.damage);
         spawnParticles(meshComponent.root.position, new THREE.Color(.87, .67, 0), 3);
         _bulletDestroy(world, id, meshComponent);
         continue;

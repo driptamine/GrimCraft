@@ -6,7 +6,7 @@ export const spaceMarine: UnitStats = {
   model: 'models/space marines/troops/space_marine.glb',
   animations: soldier,
   cost: 100,
-  time: 3,
+  time: 26.4,
   armor: 'infantry_hmed',
   weapon: 'space_marine_bolter',
   hiddenNodes: [

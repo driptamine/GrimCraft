@@ -1,3 +1,4 @@
+import { refreshNavigation } from './navigation.js';
 import * as THREE from 'three';
 import {
   createBeamEntity,
@@ -68,7 +69,7 @@ import {
 import { childMeshes, disposeObj, findNodesByName } from '../render/three-helpers.js';
 import { setMeleeWeaponVisible } from '../render/melee-weapons.js';
 import { getRideInfo, yieldSlotBehind } from '../render/camera-fps.js';
-import { findClosestEnemySoldier, _soldierTakeDamage } from './combat.js';
+import { findClosestEnemySoldier, findClosestEnemyBuilding, buildingEngageRadius, damageBuilding, _soldierTakeDamage } from './combat.js';
 import { _strategicPointUpdateOwner } from './points.js';
 import { _avoidDir, _groundAt, _snapTerrainBegin, _steerSquadFacing } from './terrain.js';
 import { clampStepToRoute, exitsStraight, snapOrderToFree, updateMoverRoute, updateSquadRoute } from '../../pathfinding/astar-integrated.js';
@@ -226,6 +227,7 @@ export function _captureHoldTarget(world: any, squadComponent: any) {
 
 
 export function systemSquad(world: any, deltaTime: number) {
+  refreshNavigation(world);
   _snapTerrainBegin();
   // One snapshot for every enemy search this tick (safe: lookups below
   // tolerate entities destroyed mid-loop via the usual get() guards).
@@ -346,7 +348,7 @@ export function systemSquad(world: any, deltaTime: number) {
         });
         enemy = best;
         if (enemy) {
-          const enemyMeshComponent = world.get(enemy.soldierEntityId, 'mesh');
+          const enemyMeshComponent = world.get(enemy.soldierEntityId ?? enemy.buildingEntityId, 'mesh');
           if (enemyMeshComponent) {
             const dx = enemyMeshComponent.root.position.x - squadComponent.position.x;
             const dz = enemyMeshComponent.root.position.z - squadComponent.position.z;
@@ -419,8 +421,42 @@ export function systemSquad(world: any, deltaTime: number) {
         squadComponent.forcedTarget = null;
         enemy = findClosestEnemySoldier(world, squadComponent.team, squadComponent.position, allSquadIds);
       }
+    } else if (!enemy && !squadComponent.forcedSoldierId && squadComponent.forcedTarget != null
+      && (world.has(squadComponent.forcedTarget, 'building') || world.has(squadComponent.forcedTarget, 'structure'))) {
+      const targetComp = world.get(squadComponent.forcedTarget, 'building') || world.get(squadComponent.forcedTarget, 'structure');
+      const targetMesh = world.get(squadComponent.forcedTarget, 'mesh');
+      if (!targetComp || !targetMesh?.root || targetComp.team === squadComponent.team || (targetComp.hp != null && targetComp.hp <= 0)) {
+        squadComponent.forcedTarget = null;
+      } else {
+        const dx = targetMesh.root.position.x - squadComponent.position.x;
+        const dz = targetMesh.root.position.z - squadComponent.position.z;
+        const length = Math.hypot(dx, dz) || 1;
+        const radius = buildingEngageRadius(world, squadComponent.forcedTarget);
+        const dist = Math.max(0, length - radius);
+        enemy = { buildingEntityId: squadComponent.forcedTarget, distance: dist, radius };
+        squadComponent.facing.set(dx / length, 0, dz / length);
+        if (dist > combatRange && !squadComponent.moveOrder && !squadComponent.stopped) {
+          const huntTarget = updateMoverRoute(squadComponent, squadComponent.position, targetMesh.root.position, { tag: 'hunt', keyPrecision: 4 }) || targetMesh.root.position;
+          const hdx = huntTarget.x - squadComponent.position.x;
+          const hdz = huntTarget.z - squadComponent.position.z;
+          const hlen = Math.hypot(hdx, hdz) || 1;
+          squadComponent.facing.set(hdx / hlen, 0, hdz / hlen);
+          if (!exitsStraight(squadComponent, squadComponent.position.x, squadComponent.position.z)) {
+            _steerSquadFacing(squadComponent, length);
+          }
+          {
+            const step = clampStepToRoute(squadComponent, squadComponent.position.x, squadComponent.position.z, squadComponent.facing.x * squadComponent.speed * deltaTime, squadComponent.facing.z * squadComponent.speed * deltaTime);
+            squadComponent.position.x += step[0];
+            squadComponent.position.z += step[1];
+          }
+          squadComponent.position.x = Math.max(-currentBounds(), Math.min(currentBounds(), squadComponent.position.x));
+          squadComponent.position.z = Math.max(-currentBounds(), Math.min(currentBounds(), squadComponent.position.z));
+          moving = true;
+        }
+      }
     } else if (!enemy) {
-      enemy = findClosestEnemySoldier(world, squadComponent.team, squadComponent.position, allSquadIds);
+      enemy = findClosestEnemySoldier(world, squadComponent.team, squadComponent.position, allSquadIds)
+        || findClosestEnemyBuilding(world, squadComponent.team, squadComponent.position, squadComponent.attackRange + 8);
     }
     if (!window._multiplayerMode) {
       if (squadComponent.flyOrder && !squadComponent.stopped) {
@@ -478,7 +514,7 @@ export function systemSquad(world: any, deltaTime: number) {
         }
       } else if (enemy && !squadComponent.stopped && enemy.distance <= squadComponent.detectionRange && enemy.distance > combatRange && squadComponent.autoChase && (squadComponent.team !== PLAYER || squadAttackMode === 'melee' || squadComponent.stance === 'ranged')) {
         moving = true;
-        const enemyPosition = world.get(enemy.soldierEntityId, 'mesh')?.root.position;
+        const enemyPosition = world.get(enemy.soldierEntityId ?? enemy.buildingEntityId, 'mesh')?.root.position;
         if (enemyPosition) {
           const huntTarget = updateMoverRoute(squadComponent, squadComponent.position, enemyPosition, { tag: 'hunt', keyPrecision: 4 }) || enemyPosition;
           const hdx = huntTarget.x - squadComponent.position.x;
@@ -498,7 +534,7 @@ export function systemSquad(world: any, deltaTime: number) {
           squadComponent.position.z = Math.max(-currentBounds(), Math.min(currentBounds(), squadComponent.position.z));
         }
       } else if (enemy && !squadComponent.stopped && enemy.distance <= squadComponent.detectionRange && !squadComponent.autoChase && enemy.distance <= combatRange) {
-        const enemyPosition = world.get(enemy.soldierEntityId, 'mesh')?.root.position;
+        const enemyPosition = world.get(enemy.soldierEntityId ?? enemy.buildingEntityId, 'mesh')?.root.position;
         if (enemyPosition) {
           const dx = enemyPosition.x - squadComponent.position.x;
           const dz = enemyPosition.z - squadComponent.position.z;
@@ -506,7 +542,7 @@ export function systemSquad(world: any, deltaTime: number) {
           squadComponent.facing.set(dx / length, 0, dz / length);
         }
       } else if (enemy && !squadComponent.stopped && enemy.distance <= squadComponent.detectionRange && enemy.distance > combatRange && squadAttackMode === 'ranged') {
-        const enemyPosition = world.get(enemy.soldierEntityId, 'mesh')?.root.position;
+        const enemyPosition = world.get(enemy.soldierEntityId ?? enemy.buildingEntityId, 'mesh')?.root.position;
         if (enemyPosition) {
           const dx = enemyPosition.x - squadComponent.position.x;
           const dz = enemyPosition.z - squadComponent.position.z;
@@ -519,8 +555,8 @@ export function systemSquad(world: any, deltaTime: number) {
     }
     // Logic plane follows the rendered surface: 3D range checks stay true on hills.
     squadComponent.position.y = _groundAt(squadComponent.position.x, squadComponent.position.z);
-    if (enemy && enemy.distance <= squadComponent.attackRange) {
-      const enemyPosition = world.get(enemy.soldierEntityId, 'mesh')?.root.position;
+    if (enemy && enemy.distance <= squadComponent.attackRange + (enemy.radius || 0)) {
+      const enemyPosition = world.get(enemy.soldierEntityId ?? enemy.buildingEntityId, 'mesh')?.root.position;
       if (enemyPosition) {
         const dx = enemyPosition.x - squadComponent.position.x;
         const dz = enemyPosition.z - squadComponent.position.z;
@@ -565,7 +601,7 @@ export function systemSquad(world: any, deltaTime: number) {
         return soldierComponent && soldierComponent.isGrenadier && !soldierComponent.meleeEngaged;
       });
       if (!meleeMode && squadComponent.idleTime >= 1 && squadComponent.grenadeCd <= 0 && grenadierSolIds.length > 0 && enemy && enemy.distance <= squadComponent.attackRange + 8) {
-        const enemyMesh = world.get(enemy.soldierEntityId, 'mesh')?.root;
+        const enemyMesh = world.get(enemy.soldierEntityId ?? enemy.buildingEntityId, 'mesh')?.root;
         if (enemyMesh) {
           squadComponent.grenadeCd = squadComponent.grenadeReloadTime;
           squadComponent.idleTime = 0;
@@ -841,7 +877,7 @@ export function systemSquad(world: any, deltaTime: number) {
       let moveAngle = 0;
       if (soldierMoving) {
         const route = grounded ? updateMoverRoute(soldierComponent, soldierMeshComponent.root.position,
-          { x: tx, z: tz }, { tag: 'formation', groundAt: _groundAt }) : null;
+          { x: tx, z: tz }, { tag: 'formation', keyPrecision: 1, groundAt: _groundAt }) : null;
         const moveX = (route?.x ?? tx) - soldierMeshComponent.root.position.x;
         const moveZ = (route?.z ?? tz) - soldierMeshComponent.root.position.z;
         const moveDistance = Math.hypot(moveX, moveZ) || 1;
@@ -1152,6 +1188,24 @@ export function _squadFireAll(world: any, squadEntityId: any, squadComponent: an
     if (soldierComponent._fleeing || soldierComponent.meleeEngaged) {
       continue;
     }
+    // Melee-mode squads (ork slugga) batter buildings with melee strikes
+    // instead of firing bullets at them.
+    const meleeBuildingId = enemy.buildingEntityId != null
+      && (world.has(enemy.buildingEntityId, 'building') || world.has(enemy.buildingEntityId, 'structure'))
+      ? enemy.buildingEntityId : null;
+    if (meleeBuildingId && squadComponent.attackMode === 'melee'
+      && (enemy.distance ?? Infinity) <= MELEE_RANGE + 2) {
+      soldierComponent.attackCooldown = Math.max(0, soldierComponent.attackCooldown - deltaTime);
+      if (soldierComponent.attackCooldown <= 0) {
+        const soldierMeshComponent = world.get(soldierId, 'mesh');
+        const duration = soldierMeshComponent?.root?._nextMeleeAttack?.()
+          || soldierMeshComponent?.root?._animGroups?.melee?.getDuration?.() || 0.65;
+        soldierComponent.meleeTimer = duration;
+        soldierComponent.attackCooldown = Math.max(1 / soldierComponent.attackRate, duration);
+        damageBuilding(world, meleeBuildingId, MELEE_DAMAGE_BASE * (soldierComponent.damageMult || 1));
+      }
+      continue;
+    }
     const projectileType = squadComponent.projectileType === PLASMA_CLOUD_PUFF && !soldierComponent.isGrenadier
       ? PLASMA_CLOUD_PUFF : soldierComponent.projectileType || squadComponent.projectileType || 'bullet';
     const plasma = projectileType === PLASMA_CLOUD_PUFF || projectileType === 'plasma' || projectileType === 'plasma-final';
@@ -1168,12 +1222,15 @@ export function _squadFireAll(world: any, squadEntityId: any, squadComponent: an
     soldierComponent.attackCooldown = Math.max(0, soldierComponent.attackCooldown - deltaTime);
     if (soldierComponent.attackCooldown <= 0) {
       const soldierMeshComponent = world.get(soldierId, 'mesh');
-      if (soldierMeshComponent && world.has(enemy.soldierEntityId, 'soldier')) {
+      const targetBuildingId = enemy.buildingEntityId != null
+        && (world.has(enemy.buildingEntityId, 'building') || world.has(enemy.buildingEntityId, 'structure'))
+        ? enemy.buildingEntityId : null;
+      if (soldierMeshComponent && (world.has(enemy.soldierEntityId, 'soldier') || targetBuildingId)) {
         const damageMult = soldierComponent.damageMult || 1;
         if (soldierComponent.cloaked) {
           soldierComponent.revealTimer = 2.5;
         }
-        const targetSoldier = world.get(enemy.soldierEntityId, 'soldier');
+        const targetSoldier = enemy.soldierEntityId != null ? world.get(enemy.soldierEntityId, 'soldier') : null;
         const targetArmor = (targetSoldier?.armorClass || DEFAULT_ARMOR_CLASS) as ArmorClass;
         const weapon = getWeapon(soldierComponent.weapon);
         // Wiki weapon stats drive ordinary gunfire. Special projectile
@@ -1185,7 +1242,9 @@ export function _squadFireAll(world: any, squadEntityId: any, squadComponent: an
         const shotOrigin = tunedHellgun
           ? getSoldierMuzzlePos(world, soldierId, 'hellgun')
           : soldierMeshComponent.root.position;
-        if (projectileType === 'beam') {
+        if (targetBuildingId) {
+          createBulletEntity(world, soldierMeshComponent.root.position, squadComponent.team, soldierId, targetBuildingId, damageMult, statDamage);
+        } else if (projectileType === 'beam') {
           createBeamEntity(world, shotOrigin, squadComponent.team, soldierId, enemy.soldierEntityId, damageMult, tunedHellgun, statDamage);
         } else if (projectileType === 'lightning') {
           const muzzlePos = getSoldierMuzzlePos(world, soldierId);

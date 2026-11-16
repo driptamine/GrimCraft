@@ -8,6 +8,11 @@ import vehProduction from '../../animations/tau/tau_structures_vehicles_producti
 import type { ProductionItem } from './types.js';
 
 const productionList: Record<string, ProductionItem[]> = { ...infProduction, ...vehProduction };
+
+// Build cranes and their ropes stay visible only while the building constructs.
+const TAU_CONSTRUCTION_NODES = ['crane', 'rope'];
+const withHiddenNodes = <T extends object>(list: T[]): T[] =>
+  list.map((entry) => ({ ...entry, hiddenNodes: TAU_CONSTRUCTION_NODES }));
 export default {
   name: 'Tau',
   hq: 'models/tau/structures/tau_hq.glb',
@@ -15,14 +20,14 @@ export default {
     earthCasteBuilder,
     fireWarrior,
   ],
-  structures: [
+  structures: withHiddenNodes([
     {
       name: 'Tau Barracks',
       model: 'models/tau/structures/tau_barracks.glb',
       type: 'tau_barracks',
       animations: structures['tau_barracks'],
       cost: 150,
-      time: 10,
+      time: 35,
       production: productionList['tau_barracks.glb'] || []
     },
     {
@@ -40,7 +45,7 @@ export default {
       type: 'tau_hq',
       animations: structures['tau_hq'],
       cost: 300,
-      time: 15,
+      time: 120,
       production: productionList['tau_hq.glb'] || []
     },
     {
@@ -49,7 +54,7 @@ export default {
       type: 'tau_kroot_nest',
       animations: structures['tau_kroot_nest'],
       cost: 100,
-      time: 7,
+      time: 45,
       production: productionList['tau_kroot_nest.glb'] || []
     },
     {
@@ -58,7 +63,7 @@ export default {
       type: 'tau_listening_post',
       animations: structures['tau_listening_post'],
       cost: 60,
-      time: 5,
+      time: 25,
       production: productionList['tau_listening_post.glb'] || []
     },
     {
@@ -67,7 +72,7 @@ export default {
       type: 'tau_listening_post_sp',
       animations: structures['tau_listening_post_sp'],
       cost: 60,
-      time: 5,
+      time: 25,
       production: productionList['tau_listening_post_sp.glb'] || []
     },
     {
@@ -76,7 +81,7 @@ export default {
       type: 'tau_plasma_generator',
       animations: structures['tau_plasma_generator'],
       cost: 80,
-      time: 6,
+      time: 30,
       production: productionList['tau_plasma_generator.glb'] || []
     },
     {
@@ -85,7 +90,7 @@ export default {
       type: 'tau_research',
       animations: structures['tau_research'],
       cost: 150,
-      time: 10,
+      time: 100,
       production: productionList['tau_research.glb'] || []
     },
     {
@@ -94,7 +99,7 @@ export default {
       type: 'tau_shrine_of_kauyon',
       animations: structures['tau_shrine_of_kauyon'],
       cost: 120,
-      time: 8,
+      time: 145,
       production: productionList['tau_shrine_of_kauyon.glb'] || []
     },
     {
@@ -112,7 +117,7 @@ export default {
       type: 'tau_shrine_of_purpose',
       animations: structures['tau_shrine_of_purpose'],
       cost: 120,
-      time: 8,
+      time: 50,
       production: productionList['tau_shrine_of_purpose.glb'] || []
     },
     {
@@ -121,7 +126,7 @@ export default {
       type: 'tau_thermoplasma_generator',
       animations: structures['tau_thermoplasma_generator'],
       cost: 120,
-      time: 8,
+      time: 45,
       production: productionList['tau_thermoplasma_generator.glb'] || []
     },
     {
@@ -130,10 +135,10 @@ export default {
       type: 'tau_vehicle_building',
       animations: structures['tau_vehicle_building'],
       cost: 180,
-      time: 12,
+      time: 60,
       production: productionList['tau_vehicle_building.glb'] || []
     },
-  ],
+  ]),
   // Earth Caste Builder build grid (4x3, row-major).
   buildOrder: [
     'tau_hq', 'tau_barracks', 'tau_listening_post', 'tau_plasma_generator',

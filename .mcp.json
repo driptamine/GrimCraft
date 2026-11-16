@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "obscura": {
+      "command": "/Users/fliptamine/.local/bin/obscura",
+      "args": ["mcp", "--stealth"]
+    }
+  }
+}

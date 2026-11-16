@@ -94,7 +94,9 @@ export function extractSgbLayout(bytes, sourceName) {
     },
     decals, entities,
   };
-  return { layout, heightData };
+  // JSON normalizes -0 to 0: round-trip here so committed layout.json files
+  // stay byte-identical to a fresh extract (SGB floats may read as -0.0).
+  return { layout: JSON.parse(JSON.stringify(layout)), heightData };
 }
 
 // PNG filter 0, grayscale or RGBA; source pixels are top-to-bottom as in

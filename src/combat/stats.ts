@@ -21,10 +21,12 @@ import { HELLGUN } from '../../stats/races/ig/weapons/hellgun.js';
 import { KASRKIN_GRENADE_LAUNCHER } from '../../stats/races/ig/weapons/kasrkin_grenade_launcher.js';
 import { KASRKIN_PLASMA_GUN } from '../../stats/races/ig/weapons/kasrkin_plasma_gun.js';
 import { BOLTER } from '../../stats/races/chaos/weapons/bolter.js';
+import { CULTIST_LASPISTOL } from '../../stats/races/chaos/weapons/cultist_laspistol.js';
 import { KNIFE } from '../../stats/races/chaos/weapons/knife.js';
 import { HEAVY_BOLTER } from '../../stats/races/chaos/weapons/heavy_bolter.js';
 import { CHAOS_PLASMA_GUN } from '../../stats/races/chaos/weapons/chaos_plasma_gun.js';
 import { SPACE_MARINE_BOLTER } from '../../stats/races/space-marines/weapons/space_marine_bolter.js';
+import { SCOUT_BOLTER } from '../../stats/races/space-marines/weapons/scout_bolter.js';
 import { SPACE_MARINE_HEAVY_BOLTER } from '../../stats/races/space-marines/weapons/space_marine_heavy_bolter.js';
 import { STORM_BOLTER } from '../../stats/races/space-marines/weapons/storm_bolter.js';
 import { SHURIKEN_CATAPULT } from '../../stats/races/eldar/weapons/shuriken_catapult.js';
@@ -123,6 +125,8 @@ export const WEAPONS: Record<string, WeaponProfile> = {
   heavy_bolter: HEAVY_BOLTER,
   chaos_plasma_gun: CHAOS_PLASMA_GUN,
   space_marine_bolter: SPACE_MARINE_BOLTER,
+  scout_bolter: SCOUT_BOLTER,
+  cultist_laspistol: CULTIST_LASPISTOL,
   space_marine_heavy_bolter: SPACE_MARINE_HEAVY_BOLTER,
   storm_bolter: STORM_BOLTER,
   shuriken_catapult: SHURIKEN_CATAPULT,
@@ -146,6 +150,16 @@ export function getWeapon(key: string | null | undefined): WeaponProfile | null 
   return { ...base, range: edited.range, refire: edited.refire, accuracy: edited.accuracy,
     baseDamage: { ...base.baseDamage, min: edited.minDamage, max: edited.maxDamage, minD: edited.minimumDamage, dps: base.baseDamage?.dps ?? 0 },
     dps: Object.fromEntries(ARMOR_TYPES.map(armor => [armor, weaponDps(edited, armor) ?? 0])) };
+}
+
+/** Wiki base damage is per shot: with a refire below one second the HUD
+ * shows damage per second (shots per second = 1 / refire). */
+export function baseDamagePerSecond(weapon: WeaponProfile | null | undefined): { min: number; max: number } | null {
+  if (!weapon?.baseDamage) {
+    return null;
+  }
+  const rate = weapon.refire > 0 ? 1 / weapon.refire : 1;
+  return { min: weapon.baseDamage.min * rate, max: weapon.baseDamage.max * rate };
 }
 
 /** Effective DPS of a weapon against one armour class. */

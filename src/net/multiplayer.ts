@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import { startingResources } from '../core/economy.js';
 import { applySkirmishSnapshot, initReplicaSystems } from './skirmish-state.js';
 import { setNetworkBalanceMod } from '../balance/runtime.js';
 import { fetchWebTransportConnection } from './lobby-api.js';
-import { setLocalMatch, type LocalMatchConfig } from '../core/local-match.js';
-import { setPlayerFaction } from '../factions.js';
+import { LOBBY_FACTIONS, makeLocalMatch, setLocalMatch, type LocalMatchConfig } from '../core/local-match.js';
+import { createLobby, lobbySlots, setLobbySlot, type Lobby } from './lobbies.js';
+import { layoutFor } from '../maps/map-layout.js';
+import { setPlayerFaction, playerFaction } from '../factions.js';
 import { setPlayerTeam } from '../core/scene.js';
 import { World } from '../core/ecs.js';
 import {
@@ -22,7 +25,8 @@ import { disposeMeshComponent, _initSystems, spawnParticles } from '../core/syst
 import { bootGame, resetGame } from '../core/game.js';
 import { issueRightClick, pickMesh, raycastGround } from '../core/input.js';
 import { disposeObj } from '../render/three-helpers.js';
-import { listBuiltinMaps, selectMap, previewState, entryLabel, skirmishMapCards, defaultSkirmishMap } from '../ui/maps-menu.js';
+import { listBuiltinMaps, listMaps, selectMap, previewState, entryLabel, skirmishMapCards, defaultSkirmishMap, type MapCard } from '../ui/maps-menu.js';
+import { prefetchMapFiles } from '../maps/map-source.js';
 import { mountMultiplayerLobby } from './multiplayer-lobby-ui.js';
 import { resetR2Progress, subscribeR2Progress, probeR2Cache } from './r2-progress.js';
 import { collectBootR2Urls } from './r2-manifest.js';
@@ -374,8 +378,9 @@ function _onSession(info: any): void {
   window._networkPlayerId=_myPlayerId;
   _netSchema=_pendingSnapshot?.schema===2?2:1;window._networkSchema=_netSchema;
   if(_netSchema===2)initReplicaSystems(newWorld);else _initSystems(newWorld);
-  setRequisition(1500);
-  setEnergy(100);
+  const resources = startingResources(playerFaction);
+  setRequisition(resources.requisition);
+  setEnergy(resources.energy);
   setKills(0);
   setGameOver(false);
   updateHUD();
@@ -526,6 +531,9 @@ export function netAttackSquad(attackerIds: any, targetId: any): void {
 export function netAttackSoldier(attackerIds: any, targetId: any): void {
   const squadId = world.get(targetId, 'soldier')?.squadId;
   if (squadId != null) netAttackSquad(attackerIds, squadId);
+}
+export function netAttackBuilding(attackerIds: any, targetId: any): void {
+  _net.sendCmd({ AttackBuilding: { attacker_ids: attackerIds.map((id: number) => _localSquads.get(id) ?? id), target_building: targetId } });
 }
 
 export function netPlaceBuilding(type: any, position: any, builderId: any = selBuilder): void {
@@ -703,6 +711,10 @@ function _setSkirmishPanel(visible: boolean): void {
   }
 }
 
+const SKIRMISH_FACTIONS = ['Space Marines', 'Imperial Guard', 'Chaos', 'Eldar', 'Dark Eldar', 'Orks', 'Necrons', 'Tau'];
+const SKIRMISH_DIFFICULTIES = ['easy', 'standard', 'advanced', 'hard'];
+let _skirmishLobby: Lobby | null = null;
+
 function _injectSkirmishUI(): void {
   if (document.getElementById('skirmish-panel')) {
     return;
@@ -711,25 +723,49 @@ function _injectSkirmishUI(): void {
   overlay.id = 'skirmish-panel';
   overlay.style.display = 'none';
   overlay.innerHTML = [
-    '<div class="webTransport-panel webTransport-panel-skirmish">',
-    '<div class="webTransport-title">GRIMCRAFT SKIRMISH</div>',
-    '<div class="webTransport-subtitle">Offline Battle</div>',
-    '<div class="webTransport-map-label">MAP</div>',
+    '<div class="webTransport-panel webTransport-panel-skirmish mp-shell">',
+    '<div id="skirmish-step-maps">',
+    '<header class="mp-heading"><span class="mp-brand">GRIMCRAFT <small>SKIRMISH</small></span><h1>SELECT BATTLEFIELD</h1><span class="mp-session">OFFLINE</span></header>',
     '<div class="webTransport-map-body">',
     '<div id="skirmish-map-grid" class="webTransport-map-grid"></div>',
     '<div id="skirmish-map-detail" class="webTransport-map-detail"></div>',
     '</div>',
-    '<div style="display:flex;gap:8px;margin-top:6px"><button id="skirmish-start-btn" class="webTransport-button webTransport-offline">START BATTLE</button></div>',
-    '<div style="display:flex;gap:8px;margin-top:8px"><button id="skirmish-back-btn" class="webTransport-button">‹ BACK</button></div>',
+    '<div style="display:flex;gap:8px;margin-top:8px"><button id="skirmish-back-btn" class="webTransport-button webTransport-offline">‹ BACK</button></div>',
+    '</div>',
+    '<div id="skirmish-step-slots" style="display:none">',
+    '<header class="mp-heading"><span class="mp-brand">GRIMCRAFT <small>SKIRMISH</small></span><h1>SKIRMISH SETUP</h1><span class="mp-session">OFFLINE</span></header>',
+    '<div class="mp-columns">',
+    '<section class="mp-left"><div class="mp-metal mp-list-frame"><h2 class="mp-tab">Players List</h2><div id="skirmish-slot-panel" class="mp-inset"></div></div>',
+    '<footer class="mp-parchment"><div id="skirmish-actions"></div><p id="skirmish-slots-status"></p></footer>',
+    '</section>',
+    '<aside class="mp-right">',
+    '<section class="mp-metal mp-map-panel"><h2 id="skirmish-map-title" class="mp-map-title"></h2><div class="mp-map-content"><div><div class="mp-map-stats"><span>Max Players: <b id="skirmish-max-players"></b></span><span>Map Size: <b id="skirmish-map-size"></b></span></div><p id="skirmish-map-description" class="mp-inset"></p></div><div id="skirmish-map-preview" class="mp-inset"></div></div></section>',
+    '<section class="mp-metal mp-options"><div class="mp-inset"><div><h3>Game Options</h3><dl><dt>AI difficulty</dt><dd>Per Computer slot</dd><dt>Starting resources</dt><dd>Standard</dd><dt>Lock teams</dt><dd>Yes</dd><dt>Enable cheats</dt><dd>No</dd><dt>Starting location</dt><dd>Fixed</dd><dt>Game speed</dt><dd>Normal</dd><dt>Resource Sharing</dt><dd>No</dd><dt>Resource Rate</dt><dd>Standard</dd></dl></div><div><h3>Game rules</h3><p>Annihilate</p><p>Control Area</p><p>Take and Hold</p></div></div></section>',
+    '</aside>',
+    '</div>',
+    '</div>',
     '</div>',
   ].join('');
   const style = document.createElement('style');
   style.textContent = [
-    '#skirmish-panel { position:fixed; inset:0; z-index:9999; background:rgba(4,8,18,0.92); display:flex; align-items:center; justify-content:center; }',
+    '#skirmish-panel { position:fixed; inset:0; z-index:9999; background:radial-gradient(ellipse at 12% 0%, #bd875b66, transparent 52%), radial-gradient(ellipse at 90% 70%, #4e302566, transparent 50%), linear-gradient(135deg, #151719, #26231f 50%, #111415); padding:24px; box-sizing:border-box; display:flex; align-items:center; justify-content:center; overflow-y:auto; }',
+    '#skirmish-panel .webTransport-panel-skirmish.mp-shell { width:min(1420px, 100%); max-width:1420px; }',
+    '#skirmish-slot-panel { flex:1; overflow-y:auto; min-height:0; scrollbar-color:#757c69 #242922; scrollbar-width:thin; padding:5px; }',
+    '#skirmish-map-preview { display:flex; align-items:center; justify-content:center; aspect-ratio:1; border-radius:2px; overflow:hidden; font-size:10px; letter-spacing:.15em; color:#817e6e; }',
+    '#skirmish-map-preview img { width:100%; height:100%; object-fit:cover; filter:grayscale(.75) contrast(1.15); }',
   ].join(' ');
   document.head.appendChild(style);
   document.body.appendChild(overlay);
-  document.getElementById('skirmish-start-btn')?.addEventListener('click', () => { void webTransportPlayOffline(); });
+  const skirmishActions = document.getElementById('skirmish-actions');
+  if (skirmishActions) {
+    const start = document.createElement('button');
+    start.type = 'button'; start.textContent = 'START BATTLE';
+    start.addEventListener('click', () => { _startSkirmishBattle(); });
+    const maps = document.createElement('button');
+    maps.type = 'button'; maps.textContent = 'MAPS';
+    maps.addEventListener('click', () => { _showSkirmishStep('maps'); });
+    skirmishActions.append(start, maps);
+  }
   document.getElementById('skirmish-back-btn')?.addEventListener('click', () => {
     hideSkirmishPanel();
     if (window.__grimcraftShowMainMenu) {
@@ -739,9 +775,192 @@ function _injectSkirmishUI(): void {
   _buildMapGrid('skirmish-map-grid', 'skirmish-map-detail');
 }
 
+function _showSkirmishStep(which: 'maps' | 'slots'): void {
+  const maps = document.getElementById('skirmish-step-maps');
+  const slots = document.getElementById('skirmish-step-slots');
+  if (maps) maps.style.display = which === 'maps' ? '' : 'none';
+  if (slots) slots.style.display = which === 'slots' ? '' : 'none';
+}
+
+function _skirmishStatus(message: string): void {
+  const element = document.getElementById('skirmish-slots-status');
+  if (element) element.textContent = message;
+}
+
+// Slots reuse the multiplayer lobby layout one-to-one, but stay offline:
+// slot 0 is the human player, every other taken slot is a computer ally
+// or enemy, and empty slots simply do not spawn. Slots start filled with
+// AI following the map layout (Alvarus fills all 6 slots, 3 vs 3).
+function _openSkirmishSlots(card: any): void {
+  _selectedMap = card.path ? { path: card.path, url: card.url, name: card.name } : null;
+  const layoutPositions = layoutFor(card.path || 'arena').positions;
+  const lobby = createLobby({ name: 'Skirmish', map: card.name, total: card.players || layoutPositions.length || 6 });
+  const factionById: Record<string, string> = Object.fromEntries(Object.entries(LOBBY_FACTIONS).map(([name, id]) => [id, name]));
+  const slotTeam = (slot: number): number => {
+    const team = (layoutPositions[slot] as { team?: unknown } | undefined)?.team;
+    if (team === 'red') return 2;
+    if (team === 'blue') return 1;
+    return slot < Math.ceil(lobby.total / 2) ? 1 : 2;
+  };
+  const slotFaction = (slot: number): string => {
+    const faction = (layoutPositions[slot] as { faction?: string } | undefined)?.faction;
+    return (faction && factionById[faction]) || (slotTeam(slot) === 2 ? 'Chaos' : 'Space Marines');
+  };
+  setLobbySlot(lobby, 0, { username: 'You', faction: 'Imperial Guard', team: 1, ping: 0, controller: 'human' });
+  for (let slot = 1; slot < lobby.total; slot++) {
+    setLobbySlot(lobby, slot, { username: `Computer ${slot + 1}`, faction: slotFaction(slot), team: slotTeam(slot), ping: 0, controller: 'computer', difficulty: 'standard' });
+  }
+  _skirmishLobby = lobby;
+  _skirmishStatus('');
+  _renderSkirmishMapPanel(card, lobby.total);
+  _renderSkirmishSlots();
+  _showSkirmishStep('slots');
+}
+
+function _renderSkirmishMapPanel(card: any, total: number): void {
+  const label = card.name.replace(/^\d+p\s+/i, '');
+  const title = document.getElementById('skirmish-map-title');
+  if (title) title.textContent = `${label} (${total})`;
+  const maxPlayers = document.getElementById('skirmish-max-players');
+  if (maxPlayers) maxPlayers.textContent = String(total);
+  const size = document.getElementById('skirmish-map-size');
+  if (size) size.textContent = card.path && /alvarus/i.test(card.path) ? '512 × 512' : card.path ? '—' : 'ARENA';
+  const description = document.getElementById('skirmish-map-description');
+  if (description) description.textContent = `${label}. Secure strategic points, control resources and lead your army to victory.`;
+  const preview = document.getElementById('skirmish-map-preview');
+  if (preview) {
+    preview.replaceChildren();
+    if (card.previewUrl) {
+      const img = document.createElement('img');
+      img.src = card.previewUrl;
+      img.alt = `${label} map preview`;
+      img.addEventListener('error', () => { preview.textContent = 'NO PREVIEW'; });
+      preview.append(img);
+    } else {
+      preview.textContent = card.path ? 'NO PREVIEW' : 'ARENA';
+    }
+  }
+}
+
+function _renderSkirmishSlots(): void {
+  const panel = document.getElementById('skirmish-slot-panel');
+  const lobby = _skirmishLobby;
+  if (!panel || !lobby) return;
+  panel.replaceChildren();
+  const slots = lobbySlots(lobby);
+  for (let i = 0; i < lobby.total; i++) {
+    const player = slots[i];
+    const row = document.createElement('div');
+    row.className = 'mp-player-row mp-host-slot' + (!player ? ' mp-player-empty' : '');
+    const control = document.createElement('select');
+    control.className = 'mp-slot-controller';
+    control.setAttribute('aria-label', `Slot ${i + 1}`);
+    const options: Array<[string, string]> = [['open', 'Open slot'], ['computer', 'Computer']];
+    if (i === 0) options.push(['human', 'Human (you)']);
+    for (const [value, text] of options) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = text;
+      control.append(option);
+    }
+    control.value = player ? (player.controller === 'computer' ? 'computer' : 'human') : 'open';
+    control.addEventListener('change', () => {
+      if (!_skirmishLobby) return;
+      setLobbySlot(_skirmishLobby, i, control.value === 'open' ? null : {
+        username: control.value === 'computer' ? `Computer ${i + 1}` : 'You',
+        faction: player?.faction || 'Space Marines',
+        team: player?.team || (i === 0 ? 1 : 2),
+        ping: 0,
+        controller: control.value === 'computer' ? 'computer' : 'human',
+        ...(control.value === 'computer' ? { difficulty: player?.difficulty || 'standard' } : {}),
+      });
+      _skirmishStatus('');
+      _renderSkirmishSlots();
+    });
+    row.append(control);
+    if (!player) {
+      const empty = document.createElement('span');
+      empty.textContent = 'Open slot';
+      row.append(empty);
+      panel.append(row);
+      continue;
+    }
+    const identity = document.createElement('div');
+    identity.className = 'mp-player-identity';
+    const name = document.createElement('strong');
+    name.textContent = player.username;
+    const colour = document.createElement('span');
+    colour.className = 'mp-player-colour';
+    colour.style.background = player.team === 2 ? '#a83e32' : '#3e7295';
+    identity.append(name, colour);
+    if (player.controller === 'computer') {
+      const difficulty = document.createElement('select');
+      difficulty.setAttribute('aria-label', `AI difficulty for ${player.username}`);
+      for (const level of SKIRMISH_DIFFICULTIES) {
+        const option = document.createElement('option');
+        option.value = level;
+        option.textContent = level[0].toUpperCase() + level.slice(1);
+        difficulty.append(option);
+      }
+      difficulty.value = player.difficulty || 'standard';
+      player.difficulty = difficulty.value as typeof player.difficulty;
+      difficulty.addEventListener('change', () => { player.difficulty = difficulty.value as typeof player.difficulty; });
+      identity.append(difficulty);
+    }
+    row.append(identity);
+    const faction = document.createElement('select');
+    faction.setAttribute('aria-label', `Army for ${player.username}`);
+    for (const name of SKIRMISH_FACTIONS) {
+      const option = document.createElement('option');
+      option.textContent = name;
+      option.value = name;
+      faction.append(option);
+    }
+    faction.value = SKIRMISH_FACTIONS.includes(player.faction) ? player.faction : SKIRMISH_FACTIONS[0];
+    player.faction = faction.value;
+    faction.addEventListener('change', () => { player.faction = faction.value; _skirmishStatus(''); });
+    row.append(faction);
+    const team = document.createElement('select');
+    team.className = 'mp-team';
+    team.setAttribute('aria-label', `Team for ${player.username}`);
+    for (const n of [1, 2]) {
+      const option = document.createElement('option');
+      option.value = String(n);
+      option.textContent = `Team ${n}`;
+      team.append(option);
+    }
+    team.value = String(player.team);
+    team.addEventListener('change', () => {
+      player.team = Number(team.value);
+      colour.style.background = player.team === 2 ? '#a83e32' : '#3e7295';
+      _skirmishStatus('');
+    });
+    row.append(team);
+    const ready = document.createElement('span');
+    ready.className = 'mp-ready' + (player.controller === 'computer' ? ' is-ready' : '');
+    ready.textContent = player.controller === 'computer' ? '✓' : '·';
+    ready.title = player.controller === 'computer' ? 'Ready' : 'Not ready';
+    row.append(ready);
+    panel.append(row);
+  }
+}
+
+function _startSkirmishBattle(): void {
+  if (!_skirmishLobby) return;
+  let config: LocalMatchConfig;
+  try {
+    config = makeLocalMatch(_skirmishLobby, _selectedMap?.path || 'arena');
+  } catch (error) {
+    _skirmishStatus((error as Error).message);
+    return;
+  }
+  void webTransportPlayOffline(config);
+}
+
 export function showSkirmishPanel(): void {
   _setConnectOverlay(false);
   _buildMapGrid('skirmish-map-grid', 'skirmish-map-detail');
+  _showSkirmishStep('maps');
   _setSkirmishPanel(true);
 }
 
@@ -786,7 +1005,15 @@ function _buildMapGrid(gridId = 'webTransport-map-grid', detailId = 'webTranspor
     return;
   }
   grid.innerHTML = '';
-  const cards = skirmishMapCards();
+  // Map list resolves to build-time glob entries in dev, or the uploaded
+  // manifest over R2 in production (dist/ carries no maps/).
+  void listMaps().then((entries) => {
+    if (!grid.isConnected) return;
+    _buildMapGridEntries(grid, detail, skirmishMapCards(entries));
+  });
+}
+
+function _buildMapGridEntries(grid: HTMLElement, detail: HTMLElement, cards: MapCard[]): void {
   if (!_selectedMap) {
     const def = defaultSkirmishMap(cards);
     if (def) {
@@ -810,13 +1037,25 @@ function _buildMapGrid(gridId = 'webTransport-map-grid', detailId = 'webTranspor
       btn.appendChild(players);
     }
     btn.addEventListener('click', () => {
-      _selectedMap = card.path ? { path: card.path, url: card.url, name: card.name } : null;
+      const key = card.path || 'arena';
+      const selectedKey = _selectedMap ? _selectedMap.path : 'arena';
+      // A second click on the already selected card opens the slots, so
+      // slow double clicks work exactly like fast ones.
+      if (key === selectedKey && btn.classList.contains('active')) {
+        _openSkirmishSlots(card);
+        return;
+      }
       Array.from(grid.children).forEach((el) => {
         if (el.classList) {
           el.classList.toggle('active', el === btn);
         }
       });
+      _selectedMap = card.path ? { path: card.path, url: card.url, name: card.name } : null;
       _renderMapDetail(card, detail);
+      prefetchMapFiles(card);
+    });
+    btn.addEventListener('dblclick', () => {
+      _openSkirmishSlots(card);
     });
     grid.appendChild(btn);
   }

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { BASE_REQUISITION_RATE, LISTENING_POST_REQUISITION_RATES, startingResources, pointRequisitionRate } from './economy.js';
+import { playerFaction } from '../factions.js';
 import { enforceCameraLock } from '../render/camera-lock.js';
 import { applyObjectLighting, bindLighting, shadowsEnabled, SUN_OFFSET } from '../render/lighting.js';
 import { attachGroundShadowOverlay } from '../render/ground-shadows.js';
@@ -59,6 +61,8 @@ export function setControlBoth(value: any) {
 // Units/owners of this team accept player orders. Strict team check so
 // null/uncaptured owners never become commandable by accident.
 export function canCommand(team: any, entityId?: number): boolean {
+  const computer = entityId != null ? world?.get(entityId, 'computer') : null;
+  if (computer && (!computer.automatic || (!controlBoth && (team !== PLAYER || computer.faction !== playerFaction)))) return false;
   if(entityId!=null && typeof window!=='undefined' && window._multiplayerMode && window._networkSchema===2 && world?.get(entityId,'networkOwner')?.id!==window._networkPlayerId)return false;
   if (isComputerOnlyMatch((typeof window !== 'undefined' && window._currentMapKey) || 'arena')) return false;
   if (team !== 'blue' && team !== 'red') {
@@ -202,35 +206,58 @@ export function setWorld(entityWorld: any) { world = entityWorld; }
 
 export const MAX_PLASMA = 6;
 export const PLASMA_RATE_PER = 10;
-export const LP_REQUISITION_RATES = [6, 12, 18, 24];
+export const LP_REQUISITION_RATES = LISTENING_POST_REQUISITION_RATES;
 
 export { BUILDING_BOUNDS, STRUCTURE_BOUNDS, AIRFIELD_BOUNDS } from './structure-footprint.js';
+// Energy economy: every race starts at 100 energy with zero income.
+// Each completed generator adds PLASMA_RATE_PER, capped at MAX_PLASMA
+// generators per completed headquarters — a second HQ doubles the cap.
+export function playerHqCount(worldRef: any = world) {
+  if (!worldRef) return 0;
+  return worldRef.query('building').filter((id: any) => {
+    const b = worldRef.get(id, 'building');
+    return b && b.team === PLAYER && canCommand(b.team,id) && (b.type === 'hq' || b.type === 'hq-anim') && !b.constructing && (!!worldRef.get(id, 'networkOwner') || b.faction === playerFaction);
+  }).length;
+}
+export function isPowerGeneratorType(type: any): boolean {
+  return type === 'thermoGen' || /generator|energy_core/.test(type || '');
+}
+// Deterministic oldest-first subset of the player's completed generators
+// that actually credits energy this tick (at most MAX_PLASMA per HQ).
+export function powerCreditIds(worldRef: any = world): Set<number> {
+  if (!worldRef) return new Set();
+  const cap = MAX_PLASMA * playerHqCount(worldRef);
+  if (cap <= 0) return new Set();
+  const ids = worldRef.query('structure').filter((id: any) => {
+    const s = worldRef.get(id, 'structure');
+    return s && s.team === PLAYER && canCommand(s.team,id) && !s.constructing && !s.pendingWorker && isPowerGeneratorType(s.type);
+  }).sort((a: number, b: number) => a - b).slice(0, cap);
+  return new Set(ids);
+}
 export function getPowerRate(worldRef: any = world) {
   if (!worldRef) return 0;
-  const count = worldRef.query('structure').filter((id: any) => {
-    const s = worldRef.get(id, 'structure');
-    return s && s.team === PLAYER && canCommand(s.team,id) && !s.constructing && !s.pendingWorker && ['thermoGen', 'thermo_generator', 'plasma_generator'].includes(s.type);
-  }).length;
-  return Math.min(count, MAX_PLASMA) * PLASMA_RATE_PER;
+  if (typeof window !== 'undefined' && window._multiplayerMode && Number.isFinite(worldRef._networkEconomy?.powerRate)) return worldRef._networkEconomy.powerRate;
+  return powerCreditIds(worldRef).size * PLASMA_RATE_PER;
 }
 export function getRequisitionRate(worldRef: any = world) {
   if (!worldRef) return 0;
+  if (typeof window !== 'undefined' && window._multiplayerMode && Number.isFinite(worldRef._networkEconomy?.requisitionRate)) return worldRef._networkEconomy.requisitionRate;
   const hqCount = worldRef.query('building').filter((id: any) => {
     const b = worldRef.get(id, 'building');
-    return b && b.team === PLAYER && canCommand(b.team,id) && b.type === 'hq' && !b.constructing;
+    return b && b.team === PLAYER && canCommand(b.team,id) && b.type === 'hq' && !b.constructing && (!!worldRef.get(id, 'networkOwner') || b.faction === playerFaction);
   }).length;
   let pointRate = 0;
   worldRef.query('strategicPoint').forEach((id: any) => {
     const sp = worldRef.get(id, 'strategicPoint');
     if (sp && sp.owner === PLAYER && canCommand(sp.owner,id)) {
-      pointRate += LP_REQUISITION_RATES[Math.min(sp.lpTier || 0, 3)];
+      pointRate += pointRequisitionRate(sp);
     }
   });
-  return hqCount * 20 + pointRate;
+  return hqCount * BASE_REQUISITION_RATE + pointRate;
 }
 
-export let requisition = 1500;
-export let energy = 0;
+export let requisition = startingResources().requisition;
+export let energy = startingResources().energy;
 export let kills = 0;
 export let startTime = Date.now();
 export let gameOver = false;

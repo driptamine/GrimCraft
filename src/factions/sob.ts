@@ -8,6 +8,15 @@ import vehProduction from '../../animations/sob/sob_structures_vehicles_producti
 import type { ProductionItem } from './types.js';
 
 const productionList: Record<string, ProductionItem[]> = { ...infProduction, ...vehProduction };
+
+// Same Imperial construction rig as the Guard: scaffolding, crates, mech
+// arms, turbines and their markers stay visible only while building.
+const SOB_CONSTRUCTION_NODES = [
+  'scaffolding', 'crate_', 'turbine', 'mrk_turbine',
+  'mech_arm', 'railing', 'fuel_tank', 'attachment',
+];
+const withHiddenNodes = <T extends object>(list: T[]): T[] =>
+  list.map((entry) => ({ ...entry, hiddenNodes: SOB_CONSTRUCTION_NODES }));
 export default {
   name: 'Sisters of Battle',
   hq: 'models/sob/structures/adepta_sororitas_convent.glb',
@@ -15,14 +24,14 @@ export default {
     servitor,
     battleSister,
   ],
-  structures: [
+  structures: withHiddenNodes([
     {
       name: 'Adepta Sororitas Convent',
       model: 'models/sob/structures/adepta_sororitas_convent.glb',
       type: 'adepta_sororitas_convent',
       animations: structures['adepta_sororitas_convent'],
       cost: 300,
-      time: 15,
+      time: 45,
       production: productionList['adepta_sororitas_convent.glb'] || []
     },
     {
@@ -31,7 +40,7 @@ export default {
       type: 'adeptus_mechanicus_workshop',
       animations: structures['adeptus_mechanicus_workshop'],
       cost: 180,
-      time: 12,
+      time: 40,
       production: productionList['adeptus_mechanicus_workshop.glb'] || []
     },
     {
@@ -40,7 +49,7 @@ export default {
       type: 'ecclesiarchal_chapel',
       animations: structures['ecclesiarchal_chapel'],
       cost: 150,
-      time: 10,
+      time: 150,
       production: productionList['ecclesiarchal_chapel.glb'] || []
     },
     {
@@ -49,7 +58,7 @@ export default {
       type: 'holy_reliquary_v2',
       animations: structures['holy_reliquary_v2'],
       cost: 120,
-      time: 8,
+      time: 30,
       production: productionList['holy_reliquary_v2.glb'] || []
     },
     {
@@ -58,7 +67,7 @@ export default {
       type: 'inferno_turret',
       animations: structures['inferno_turret'],
       cost: 100,
-      time: 7,
+      time: 40,
       production: productionList['inferno_turret.glb'] || []
     },
     {
@@ -67,7 +76,7 @@ export default {
       type: 'listening_post',
       animations: structures['listening_post'],
       cost: 60,
-      time: 5,
+      time: 30,
       production: productionList['listening_post.glb'] || []
     },
     {
@@ -76,7 +85,7 @@ export default {
       type: 'plasma_generator',
       animations: structures['plasma_generator'],
       cost: 80,
-      time: 6,
+      time: 30,
       production: productionList['plasma_generator.glb'] || []
     },
     {
@@ -85,7 +94,7 @@ export default {
       type: 'pristine_sanctuary',
       animations: structures['pristine_sanctuary'],
       cost: 120,
-      time: 8,
+      time: 45,
       production: productionList['pristine_sanctuary.glb'] || []
     },
     {
@@ -94,7 +103,7 @@ export default {
       type: 'purgatus_mines',
       animations: structures['purgatus_mines'],
       cost: 40,
-      time: 4,
+      time: 20,
       production: productionList['purgatus_mines.glb'] || []
     },
     {
@@ -112,10 +121,10 @@ export default {
       type: 'thermo_plasma_generator',
       animations: structures['thermo_plasma_generator'],
       cost: 120,
-      time: 8,
+      time: 60,
       production: productionList['thermo_plasma_generator.glb'] || []
     },
-  ],
+  ]),
   icons: {
     hq: 'assets/icons/Sisters of Battle/Buildings/Command/building_hq.png',
     barracks: 'assets/icons/Sisters of Battle/Buildings/Other/building_infantry.png',

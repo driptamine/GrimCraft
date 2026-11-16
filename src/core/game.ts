@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { startingResources } from './economy.js';
 import { updateSunShadowCamera } from '../render/lighting.js';
 import { spawnMatchSeat } from './match-spawn.js';
 import { localMatchFor, localMatchPositions } from './local-match.js';
@@ -26,10 +27,10 @@ import { updateNecronAurora } from '../fx/necron-aurora.js';
 import { updateNecronAura } from '../fx/necron-aura.js';
 import { NecronFootDust } from '../fx/necron-foot-dust.js';
 import { _groundAt } from '../systems/terrain.js';
-import { loadFactionModels, factionContainers, ARENA_POSITION_FACTIONS } from '../factions.js';
+import { loadFactionModels, factionContainers, ARENA_POSITION_FACTIONS, playerFaction } from '../factions.js';
 import { useProceduralModels } from '../render/model-source.js';
 import { preloadStrategicPointModel, preloadRelicModel, preloadObjectiveModel } from '../meshes.js';
-import { startPositionsFor, strategicPointsFor, factionsFor, startingGuardsmenSpawns, startingNecronSpawns, startingTauSpawns, startingOrkSpawns, startingEldarSpawns, startingMarineSpawns, startingDarkEldarSpawns, factionBasePosition } from '../maps/map-layout.js';
+import { startPositionsFor, strategicPointsFor, factionsFor, factionBasePosition } from '../maps/map-layout.js';
 import {
   updateHUD, updateTopBar, updateMinimap, updateCaptureProgressBars,
 } from './hud.js';
@@ -46,11 +47,11 @@ import {
   clearAirfieldRallyMarker, clearRallyMarker, keys,
 } from './input.js';
 import { syncTouchControls } from '../input/touch-controls.js';
+import { DEFAULT_CAMERA_ALPHA, DEFAULT_CAMERA_BETA, DEFAULT_CAMERA_RADIUS } from '../render/camera-zoom.js';
 import { rebindDecalPointerActions } from '../maps/sgb-decals.js';
 import { nextBackend } from '../render/render-backend.js';
 import {
-  createSoldierEntity, createSquadEntity, createBuilderEntity,
-  createBuildingEntity, createStructureEntity, createStrategicPointEntity,
+  createBuilderEntity, createBuildingEntity, createStrategicPointEntity,
 } from '../entities/entities.js';
 import {
   _initSystems, systemAI, systemWinCheck, disposeMeshComponent,
@@ -154,8 +155,12 @@ export function resetGame(mapKey: string = window._currentMapKey || 'arena'): vo
   particles.length = 0;
   grenadeCallbacks.length = 0;
 
-  setRequisition(1500);
-  setEnergy(100);
+  const localMatch = localMatchFor(mapKey);
+  const startingFaction = localMatch?.seats.find(seat => !seat.computer)?.faction || localMatch?.seats[0]?.faction || playerFaction;
+  const resources = startingResources(startingFaction);
+  setRequisition(resources.requisition);
+  setEnergy(resources.energy);
+  counters.baseReqT = 0;
   setKills(0);
   setStartTime(Date.now());
   setGameOver(false);
@@ -186,7 +191,6 @@ export function resetGame(mapKey: string = window._currentMapKey || 'arena'): vo
     createStrategicPointEntity(entityWorld, x, z, kind);
   }
 
-  const localMatch = localMatchFor(mapKey);
   if (localMatch) {
     const matchPositions = localMatchPositions(localMatch, startPositions);
     for (const seat of localMatch.seats) {
@@ -197,6 +201,9 @@ export function resetGame(mapKey: string = window._currentMapKey || 'arena'): vo
     const human = localMatch.seats.find(seat => !seat.computer) || localMatch.seats[0];
     const position = matchPositions.get(human.slot);
     if (position) camera.target.set(position.x, 0, position.z);
+    camera.radius = DEFAULT_CAMERA_RADIUS;
+    camera.alpha = DEFAULT_CAMERA_ALPHA;
+    camera.beta = DEFAULT_CAMERA_BETA;
     updateHUD();
     return;
   }
@@ -208,26 +215,13 @@ export function resetGame(mapKey: string = window._currentMapKey || 'arena'): vo
     const builderX = team === PLAYER ? x + 10 : x - 10;
     createBuilderEntity(entityWorld, builderX, z, team, faction);
   }
-  // One four-man Chaos squad; systemAI replaces it only after all four die.
-  createSquadEntity(entityWorld, 'red', 30, 10, 4, 'chaos_space_marine', 'chaos');
-  // Faction starter squads for both sides: blue hosts IG/Necrons/Tau/Orks
-  // bases, red hosts Eldar/Space Marine/Dark Eldar bases on the shipped maps.
-  const starterSpawns = [
-    startingGuardsmenSpawns, startingNecronSpawns, startingTauSpawns,
-    startingOrkSpawns, startingEldarSpawns, startingMarineSpawns,
-    startingDarkEldarSpawns,
-  ];
-  for (const team of [PLAYER, 'red']) {
-    for (const getSpawns of starterSpawns) {
-      for (const spawn of getSpawns(mapKey, team)) {
-        createSquadEntity(entityWorld, spawn.team, spawn.x, spawn.z, spawn.size, spawn.unitType, spawn.faction);
-      }
-    }
-  }
   const igBase = factionBasePosition(mapKey, PLAYER, 'ig');
   if (igBase) {
     camera.target.set(igBase.x, 0, igBase.z);
   }
+  camera.radius = DEFAULT_CAMERA_RADIUS;
+  camera.alpha = DEFAULT_CAMERA_ALPHA;
+  camera.beta = DEFAULT_CAMERA_BETA;
 
   updateHUD();
 }

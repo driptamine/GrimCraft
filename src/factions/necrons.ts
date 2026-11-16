@@ -22,7 +22,7 @@ export default {
       type: 'energy_core',
       animations: structures['energy_core'],
       cost: 80,
-      time: 6,
+      time: 50,
       production: productionList['energy_core.glb'] || []
     },
     {
@@ -31,7 +31,7 @@ export default {
       type: 'forbidden_archive',
       animations: structures['forbidden_archive'],
       cost: 150,
-      time: 10,
+      time: 45,
       production: productionList['forbidden_archive.glb'] || []
     },
     {
@@ -40,7 +40,7 @@ export default {
       type: 'greater_summoning_core',
       animations: structures['greater_summoning_core'],
       cost: 300,
-      time: 15,
+      time: 90,
       production: productionList['greater_summoning_core.glb'] || []
     },
     {
@@ -58,7 +58,7 @@ export default {
       type: 'monolith',
       animations: structures['monolith'],
       cost: 300,
-      time: 15,
+      time: 100,
       production: productionList['monolith.glb'] || []
     },
     {
@@ -67,7 +67,7 @@ export default {
       type: 'obelisk',
       animations: structures['obelisk'],
       cost: 100,
-      time: 7,
+      time: 25,
       production: productionList['obelisk.glb'] || []
     },
     {
@@ -76,7 +76,7 @@ export default {
       type: 'plasma_generator',
       animations: structures['plasma_generator'],
       cost: 80,
-      time: 6,
+      time: 45,
       production: productionList['plasma_generator.glb'] || []
     },
     {
@@ -85,7 +85,7 @@ export default {
       type: 'summoning_core',
       animations: structures['summoning_core'],
       cost: 150,
-      time: 10,
+      time: 70,
       production: productionList['summoning_core.glb'] || []
     },
     {
@@ -94,7 +94,7 @@ export default {
       type: 'summoning_core_big',
       animations: structures['summoning_core_big'],
       cost: 200,
-      time: 12,
+      time: 90,
       production: productionList['summoning_core_big.glb'] || []
     },
     {
@@ -103,7 +103,7 @@ export default {
       type: 'thermoplasma_generator',
       animations: structures['thermoplasma_generator'],
       cost: 120,
-      time: 8,
+      time: 120,
       production: productionList['thermoplasma_generator.glb'] || []
     },
     {
@@ -112,7 +112,7 @@ export default {
       type: 'turret',
       animations: structures['turret'],
       cost: 100,
-      time: 7,
+      time: 45,
       production: productionList['turret.glb'] || []
     },
   ],

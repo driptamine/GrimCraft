@@ -1,8 +1,9 @@
-import { LOBBIES, capacityLabel, createLobby, lobbySlots, setLobbySlot, type Lobby } from './lobbies.js';
+import { LOBBIES, capacityLabel, createLobby, lobbySlots, setLobbySlot, type Lobby, type LobbyPlayer } from './lobbies.js';
 import { serverIdFromPath, setServerRoute } from './server-route.js';
 import { fetchOnlineLobbies, createOnlineLobby } from './lobby-api.js';
 import { makeLocalMatch, type LocalMatchConfig } from '../core/local-match.js';
-import { skirmishMapCards, defaultSkirmishMap, type MapCard } from '../ui/maps-menu.js';
+import { skirmishMapCards, defaultSkirmishMap, listMaps, type MapCard } from '../ui/maps-menu.js';
+import { prefetchMapFiles } from '../maps/map-source.js';
 import { storedBalanceMod } from '../balance/runtime.js';
 import type { BalanceMod } from '../balance/model.js';
 
@@ -17,7 +18,7 @@ export function mountMultiplayerLobby(panel: HTMLElement, options: {
   startLocal: (config: LocalMatchConfig) => void;
   joinOnline: (lobby: Lobby, username: string) => Promise<void>;
   leaveOnline: () => void;
-  startOnline: (computers: Array<{faction: string; team: number}>, balanceMod?: BalanceMod) => void;
+  startOnline: (computers: Array<{faction: string; team: number; difficulty?: string}>, balanceMod?: BalanceMod) => void;
   factionOnline: (faction: string) => void;
 }): { reset: () => void; onlineLobby: (lobby: Lobby, playerId: number | null) => void; status: (message: string) => void } {
   const connection = panel.querySelector<HTMLElement>('#webTransport-connect-form')!;
@@ -31,7 +32,7 @@ export function mountMultiplayerLobby(panel: HTMLElement, options: {
       </section>
       <aside class="mp-right">
         <section class="mp-metal mp-map-panel"><h2 id="mp-map-title" class="mp-map-title"></h2><div class="mp-map-content"><div><div class="mp-map-stats"><span>Max Players: <b id="mp-max-players"></b></span><span>Map Size: <b id="mp-map-size"></b></span></div><p id="mp-map-description" class="mp-inset"></p></div><div id="mp-preview" class="mp-inset"></div></div></section>
-        <section class="mp-metal mp-options"><div class="mp-inset"><div><h3>Game Options</h3><dl><dt>AI difficulty</dt><dd>Standard</dd><dt>Starting resources</dt><dd>Standard</dd><dt>Lock teams</dt><dd>Yes</dd><dt>Enable cheats</dt><dd>No</dd><dt>Starting location</dt><dd>Fixed</dd><dt>Game speed</dt><dd>Normal</dd><dt>Resource Sharing</dt><dd>No</dd><dt>Resource Rate</dt><dd>Standard</dd></dl></div><div><h3>Game rules</h3><p>Annihilate</p><p>Control Area</p><p>Take and Hold</p></div></div></section>
+        <section class="mp-metal mp-options"><div class="mp-inset"><div><h3>Game Options</h3><dl><dt>AI difficulty</dt><dd>Per Computer slot</dd><dt>Starting resources</dt><dd>Standard</dd><dt>Lock teams</dt><dd>Yes</dd><dt>Enable cheats</dt><dd>No</dd><dt>Starting location</dt><dd>Fixed</dd><dt>Game speed</dt><dd>Normal</dd><dt>Resource Sharing</dt><dd>No</dd><dt>Resource Rate</dt><dd>Standard</dd></dl></div><div><h3>Game rules</h3><p>Annihilate</p><p>Control Area</p><p>Take and Hold</p></div></div></section>
         <section class="mp-metal mp-chat"><h2 class="mp-tab">Chat Area</h2><div id="mp-chat-log" class="mp-inset" role="log" aria-label="Lobby chat"></div><form id="mp-chat-form"><label class="mp-sr-only" for="mp-chat-input">Message</label><input id="mp-chat-input" autocomplete="off" maxlength="300" placeholder="Type a message…"><button type="submit">Send</button></form><span class="mp-chat-note">Local chat preview</span></section>
       </aside>
     </div>
@@ -42,13 +43,25 @@ export function mountMultiplayerLobby(panel: HTMLElement, options: {
   // Keep the existing networking inputs and progress UI; navigation belongs to this screen.
   const status = connection.querySelector('#webTransport-connect-status');
   if (status) panel.append(status);
-  const cards = skirmishMapCards();
+  let cards = skirmishMapCards();
   const username = panel.querySelector<HTMLInputElement>('#mp-username')!;
   username.value = `Player ${Math.floor(1000 + Math.random() * 9000)}`;
   let onlinePlayerId: number | null = null;
   let screen: Screen = 'servers';
   let selected: Lobby | null = LOBBIES[0] || null;
   let selectedMap: MapCard = defaultSkirmishMap(cards) || cards[0];
+  let mapPickedByUser = false;
+  // Production serves maps/ from R2, so the build-time glob above only has
+  // the arena card: swap in the uploaded manifest when it arrives, unless
+  // the player already picked a map.
+  if (cards.length <= 1) {
+    void listMaps().then((entries) => {
+      if (!entries.length || mapPickedByUser) return;
+      cards = skirmishMapCards(entries);
+      selectedMap = defaultSkirmishMap(cards) || cards[0];
+      if (screen === 'maps') render();
+    });
+  }
   let room: Lobby | null = null;
   let hosted = false;
   const hostedRooms = new WeakSet<Lobby>();
@@ -143,8 +156,10 @@ export function mountMultiplayerLobby(panel: HTMLElement, options: {
     for (const card of cards) {
       const row = button('', () => {
         selectedMap = card;
+        mapPickedByUser = true;
         list.querySelectorAll('.mp-map-row').forEach(el => el.classList.toggle('active', el === row));
         renderDetail();
+        prefetchMapFiles(card);
       });
       row.className = 'mp-map-row' + (selectedMap === card ? ' active' : '');
       const title = document.createElement('span'); title.textContent = label(card);
@@ -191,6 +206,13 @@ export function mountMultiplayerLobby(panel: HTMLElement, options: {
         const name = document.createElement('strong'); name.textContent = player.username;
         const colour = document.createElement('span'); colour.className = 'mp-player-colour'; colour.style.background = player.team === 2 ? '#a83e32' : '#3e7295';
         identity.append(name, colour);
+        if (player.controller === 'computer') {
+          const difficulty = document.createElement('select');difficulty.setAttribute('aria-label', `AI difficulty for ${player.username}`);
+          for (const level of ['easy', 'standard', 'advanced', 'hard']) { const option = document.createElement('option');option.value = level;option.textContent = level[0].toUpperCase() + level.slice(1);difficulty.append(option); }
+          difficulty.value = player.difficulty || 'standard';difficulty.disabled = !hosted;
+          difficulty.addEventListener('change', () => { player.difficulty = difficulty.value as LobbyPlayer['difficulty'];sync(); });
+          identity.append(difficulty);
+        }
         const faction = document.createElement('select'); faction.setAttribute('aria-label', `Faction for ${player.username}`);
         const factions = FACTIONS.includes(player.faction) ? FACTIONS : [player.faction, ...FACTIONS];
         for (const text of factions) { const option = document.createElement('option'); option.textContent = text; option.value = text; faction.append(option); }
@@ -223,7 +245,7 @@ export function mountMultiplayerLobby(panel: HTMLElement, options: {
       $('#mp-actions').append(button('Start Game', () => {
         if (!room) return;
         try {
-          if (room.id) options.startOnline(lobbySlots(room).filter(player => player?.controller === 'computer').map(player => ({faction: player!.faction, team: player!.team})), useBalanceMod ? storedBalanceMod() ?? undefined : undefined);
+          if (room.id) options.startOnline(lobbySlots(room).filter(player => player?.controller === 'computer').map(player => ({faction: player!.faction, team: player!.team, difficulty: player!.difficulty || 'standard'})), useBalanceMod ? storedBalanceMod() ?? undefined : undefined);
           else options.startLocal(makeLocalMatch(room, mapFor(room)?.path || 'arena'));
         }
         catch (error) { $('#mp-hint').textContent = (error as Error).message; }
