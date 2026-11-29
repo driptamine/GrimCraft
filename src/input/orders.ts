@@ -30,7 +30,7 @@ import {
   world,
 } from '../core/scene.js';
 import { disposeMeshComponent, spawnParticles } from '../core/systems.js';
-import { _stopBuildGhost, cancelBuild, _listeningPostGhostTarget } from './build-ghost.js';
+import { _stopBuildGhost, cancelBuild, _listeningPostGhostTarget, ghostPlacementStatus } from './build-ghost.js';
 import { _spIdAt, flashHitmarker, spawnBeamTracer, spawnMoveMarker, spawnMoveMarkerAt, spawnSpPing } from './markers.js';
 import { fpsShotTarget, getViewmodelMuzzleWorldPos, resolveFpsTarget } from '../render/camera-fps.js';
 import { snapOrderToFree } from '../../pathfinding/astar-integrated.js';
@@ -615,16 +615,19 @@ export function placeListeningPost(sx: number, sy: number): void {
 export function placeBuild(pt: THREE.Vector3): void {
   if (!buildMode) return;
   const type = buildMode;
+  const point = pt.clone();
+  point.x = Math.max(-currentBounds() + 4, Math.min(currentBounds() - 4, point.x));
+  point.z = Math.max(-currentBounds() + 4, Math.min(currentBounds() - 4, point.z));
+  // A red ghost refuses the click: overlapping or off-zone placement keeps
+  // build mode active instead of starting a doomed construction.
+  if (!ghostPlacementStatus({ x: point.x, z: point.z }).ok) return;
   _stopBuildGhost();
   setBuildMode(null);
   canvas!.style.cursor = '';
 
-  if (window._multiplayerMode) { netPlaceBuilding(type,pt,selBuilder); return; }
+  if (window._multiplayerMode) { netPlaceBuilding(type,point,selBuilder); return; }
 
   if (requisition < COSTS[type as keyof typeof COSTS] || selBuilder === null || !world.has(selBuilder, 'builder')) return;
-  const point = pt.clone();
-  point.x = Math.max(-currentBounds() + 4, Math.min(currentBounds() - 4, point.x));
-  point.z = Math.max(-currentBounds() + 4, Math.min(currentBounds() - 4, point.z));
 
   if (type === 'airfield') {
     const entityId = createAirfieldEntity(world, point, world.get(selBuilder, 'builder')?.faction);

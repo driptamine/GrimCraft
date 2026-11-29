@@ -79,7 +79,8 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VITE_MAP_BASE': JSON.stringify(mapBase),
     },
     server: {
-      port: 3000,
+      port: 40000,
+      strictPort: true,
       open: true,
       // ECS/Three state cannot survive a module reload. File edits otherwise
       // trigger Vite's full-reload fallback and discard the running match.
