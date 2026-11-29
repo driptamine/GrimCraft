@@ -12,7 +12,15 @@ export interface LobbyPlayer {
   difficulty?: 'easy' | 'standard' | 'advanced' | 'hard';
 }
 
+export const TEAM_MODES = {
+  player_set: 'Player Set Teams',
+  random: 'Random Teams',
+} as const;
+
+export type TeamMode = keyof typeof TEAM_MODES;
+
 export interface Lobby {
+  team_mode?: TeamMode;
   balanceMod?: import('../balance/model.js').BalanceMod;
   balanceHash?: string;
   id?: string;
@@ -27,20 +35,6 @@ export interface Lobby {
 }
 
 export const LOBBIES: Lobby[] = [
-  { name: 'Mechanize', map: 'Alvarus', current: 5, total: 6, players: [] },
-  {
-    name: 'Driptamine', map: 'Oasis of Sharr', current: 8, total: 8,
-    players: [
-      { username: 'Redemption_Arc', faction: 'Space Marines', team: 1, ping: 70 },
-      { username: 'MASTER_YOBA', faction: 'Imperial Guard', team: 1, ping: 120 },
-      { username: 'Driptamine', faction: 'Eldar', team: 1, ping: 100 },
-      { username: 'Yang_Wen', faction: 'Sister Of Battle', team: 1, ping: 90 },
-      { username: 'Mechanize', faction: 'Necron', team: 2, ping: 80 },
-      { username: 'DANTIST', faction: 'Chaos', team: 2, ping: 100 },
-      { username: 'Destar', faction: 'Orks', team: 2, ping: 160 },
-      { username: 'El Bandido', faction: 'Tau', team: 2, ping: 30 },
-    ],
-  },
   { name: 'Henry Cavill', map: 'Mortalis', current: 5, total: 6, players: [] },
   { name: 'Doom Spiral', map: null, current: 3, total: 4, players: [] },
   { name: 'Burial Grounds', map: null, current: 8, total: 8, players: [] },
@@ -58,15 +52,23 @@ export function hasPlayers(lobby: { players?: unknown }): boolean {
   return Array.isArray(lobby.players) && lobby.players.length > 0;
 }
 
-export function createLobby({ name, map, total }: { name?: unknown; map?: unknown; total?: unknown } = {}): Lobby {
+export function createLobby({ name, map, total, teamMode }: { name?: unknown; map?: unknown; total?: unknown; teamMode?: TeamMode } = {}): Lobby {
   const capacity = Number(total);
   return {
     name: String(name || '').trim() || 'My Game',
     map: String(map || '').trim() || 'Arena',
     current: 1,
+    ...(teamMode ? { team_mode: teamMode } : {}),
     total: Number.isFinite(capacity) && capacity > 0 ? Math.floor(capacity) : 6,
-    players: [{ username: 'HOST', faction: '—', team: 1, ping: 0 }],
+    players: [{ username: 'HOST', faction: '—', team: teamMode === 'random' ? randomLobbyTeam([]) : 1, ping: 0 }],
   };
+}
+
+export function randomLobbyTeam(players: Array<LobbyPlayer | null>): number {
+  const blue = players.filter(player => player?.team === 1).length;
+  const red = players.filter(player => player?.team === 2).length;
+  if (blue === red) return Math.random() < 0.5 ? 1 : 2;
+  return blue < red ? 1 : 2;
 }
 
 // Slot indices stay stable when a middle slot is opened or closed.

@@ -80,7 +80,7 @@
 .mp-shell.mp-is-loading #mp-loading { position: absolute; inset: 80px 15% auto; padding: 25px; border: 2px solid #8c9687; background: #151b16f5; z-index: 5; }
 .mp-shell #webTransport-connect-status { margin: 0 !important; }
 .mp-game-name { display: flex; align-items: center; gap: 16px; font-size: 12px; padding: 12px 10px 18px; color: #b3ad90; }
-.mp-game-name input { flex: 1; }
+.mp-game-name input, .mp-game-name select { flex: 1; }
 .mp-shell .mp-map-row { display: flex; justify-content: space-between; padding: 13px 16px; font-size: 14px; }
 .mp-map-row span:last-child { color: #a8a389; font-size: 12px; }
 .mp-room-name { padding: 8px 12px; color: var(--mp-gold); font-size: 12px; border-bottom: 1px solid #4d5544; }
