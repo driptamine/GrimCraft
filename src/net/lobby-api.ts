@@ -1,8 +1,7 @@
 import type { Lobby } from './lobbies.js';
 
 export function multiplayerAPI(): string {
-  // Local development: both normal and incognito windows use the same server.
-  return 'http://127.0.0.1:8080';
+  return import.meta.env?.VITE_MULTIPLAYER_API_URL?.replace(/\/+$/, '') || 'http://127.0.0.1:8080';
 }
 export async function fetchOnlineLobbies(): Promise<Lobby[]> {
   const response = await fetch(`${multiplayerAPI()}/api/lobbies`, { signal: AbortSignal.timeout(3000) });
